@@ -6,6 +6,38 @@ import (
 	"github.com/stakater/Reloader/pkg/config"
 )
 
+func TestMatcher_ExplicitRegexAlternation(t *testing.T) {
+	cfg := config.NewDefault()
+	m := NewMatcher(cfg)
+	annotations := map[string]string{
+		"configmap.reloader.stakater.com/reload": "app-config|worker-config",
+	}
+	tests := []struct {
+		name       string
+		wantReload bool
+	}{
+		{name: "app-config", wantReload: true},
+		{name: "worker-config", wantReload: true},
+		{name: "app-config-backup", wantReload: false},
+		{name: "old-worker-config", wantReload: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := m.ShouldReload(MatchInput{
+				ResourceName:        tt.name,
+				ResourceType:        ResourceTypeConfigMap,
+				WorkloadAnnotations: annotations,
+			})
+			if len(result.Errors) > 0 {
+				t.Fatalf("unexpected regex errors: %v", result.Errors)
+			}
+			if result.ShouldReload != tt.wantReload {
+				t.Errorf("ShouldReload for %q = %t, want %t", tt.name, result.ShouldReload, tt.wantReload)
+			}
+		})
+	}
+}
+
 func TestMatcher_ShouldReload(t *testing.T) {
 	defaultCfg := config.NewDefault()
 	matcher := NewMatcher(defaultCfg)
