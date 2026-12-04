@@ -278,7 +278,7 @@ runs:
             console.log('Comment posted successfully');
           } catch (error) {
             if (error.status === 403) {
-              console.log('Could not post comment (fork PR with restricted permissions). Use /loadtest command to run with comment posting.');
+              console.log('Could not post comment (fork PR, read-only token). Results are in the job summary.');
             } else {
               throw error;
             }

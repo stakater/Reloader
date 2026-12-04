@@ -1,57 +1,26 @@
 name: Load Test (Full)
 
+# Triggered by adding the `loadtest` label (needs triage access), not by a comment.
+# pull_request runs the exact commit of the event, and a fork PR gets a read-only token
+# and its own cache scope, so PR code never runs with base-repository privileges.
 on:
-  issue_comment: # zizmor: ignore[dangerous-triggers] gated on author_association below; PR code runs only when a maintainer asks
-    types: [created]
+  pull_request:
+    types: [labeled]
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
+  pull-requests: write # result comment; read-only (and skipped) for fork PRs
 
 jobs:
   loadtest:
-    # Only run on PR comments with /loadtest command, from someone with write access:
-    # this job builds and runs the PR's code (including .github/actions/loadtest from the
-    # PR head) in the base repository's context, so review the PR before commenting.
-    if: |
-      github.event.issue.pull_request &&
-      contains(github.event.comment.body, '/loadtest') &&
-      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    if: github.event.label.name == 'loadtest'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Add reaction to comment
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
-        with:
-          script: |
-            await github.rest.reactions.createForIssueComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              comment_id: context.payload.comment.id,
-              content: 'rocket'
-            });
-
-      - name: Get PR details
-        id: pr
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
-        with:
-          script: |
-            const pr = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: context.issue.number
-            });
-            core.setOutput('head_ref', pr.data.head.ref);
-            core.setOutput('head_sha', pr.data.head.sha);
-            core.setOutput('base_ref', pr.data.base.ref);
-            core.setOutput('base_sha', pr.data.base.sha);
-            console.log(`PR #${context.issue.number}: ${pr.data.head.ref} -> ${pr.data.base.ref}`);
-
       - name: Checkout PR branch
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          ref: ${{ steps.pr.outputs.head_sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0  # Full history for building from base ref
           persist-credentials: false
 
@@ -80,37 +49,13 @@ jobs:
         id: loadtest
         uses: ./.github/actions/loadtest
         with:
-          old-ref: ${{ steps.pr.outputs.base_sha }}
-          new-ref: ${{ steps.pr.outputs.head_sha }}
+          old-ref: ${{ github.event.pull_request.base.sha }}
+          new-ref: ${{ github.event.pull_request.head.sha }}
           scenarios: 'all'
           test-type: 'full'
           post-comment: 'true'
-          pr-number: ${{ github.event.issue.number }}
+          pr-number: ${{ github.event.pull_request.number }}
           comment-header: |
             ## Load Test Results (Full A/B Comparison)
-            **Comparing:** `${{ steps.pr.outputs.base_ref }}` → `${{ steps.pr.outputs.head_ref }}`
-            **Triggered by:** @${{ github.event.comment.user.login }}
-
-      - name: Add success reaction
-        if: steps.loadtest.outputs.status == 'pass'
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
-        with:
-          script: |
-            await github.rest.reactions.createForIssueComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              comment_id: context.payload.comment.id,
-              content: '+1'
-            });
-
-      - name: Add failure reaction
-        if: steps.loadtest.outputs.status == 'fail'
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
-        with:
-          script: |
-            await github.rest.reactions.createForIssueComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              comment_id: context.payload.comment.id,
-              content: '-1'
-            });
+            **Comparing:** `${{ github.event.pull_request.base.ref }}` → `${{ github.event.pull_request.head.ref }}`
+            **Triggered by:** @${{ github.event.sender.login }}
