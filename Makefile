@@ -1,6 +1,6 @@
 # note: call scripts from /scripts
 
-.PHONY: default build build-image test stop push apply deploy release release-all manifest push
+.PHONY: default build build-image test stop push apply deploy release release-all manifest push vulncheck scan-image scan-chart
 
 OS ?= linux
 ARCH ?= ???
@@ -107,6 +107,23 @@ run:
 
 build:
 	"$(GOCMD)" build ${GOFLAGS} -ldflags '${LDFLAGS}' -o "${BINARY}" ./cmd/reloader
+
+GOVULNCHECK_VERSION ?= v1.10.0
+CHART_DIR ?= deployments/kubernetes/chart/reloader
+IMG ?= ghcr.io/stakater/reloader:latest
+
+vulncheck: ## Fail on known vulnerabilities reachable from Reloader's code (govulncheck)
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+scan-image: ## Fail on fixable HIGH/CRITICAL vulnerabilities in IMG (trivy)
+	trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln --ignorefile .trivyignore $(IMG)
+
+# Renders the chart first: trivy skips a chart whose dependencies are not vendored and still exits 0.
+scan-chart: ## Fail on HIGH/CRITICAL misconfigurations in the rendered Helm chart (trivy)
+	@tmp=$$(mktemp -d) && cp -R $(CHART_DIR) $$tmp/chart && \
+	helm dependency build $$tmp/chart >/dev/null && \
+	helm template reloader $$tmp/chart > $$tmp/reloader.yaml && test -s $$tmp/reloader.yaml && \
+	trivy config --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore $$tmp/reloader.yaml
 
 lint: ## Run golangci-lint on the codebase
 	go tool golangci-lint run ./...
