@@ -71,11 +71,16 @@ runs:
     - name: Determine images to use
       id: images
       shell: bash
+      env:
+        IN_OLD_IMAGE: ${{ inputs.old-image }}
+        IN_OLD_REF: ${{ inputs.old-ref }}
+        IN_NEW_IMAGE: ${{ inputs.new-image }}
+        IN_NEW_REF: ${{ inputs.new-ref }}
       run: |
         # Determine old image
-        if [ -n "${{ inputs.old-image }}" ]; then
-          echo "old=${{ inputs.old-image }}" >> $GITHUB_OUTPUT
-        elif [ -n "${{ inputs.old-ref }}" ]; then
+        if [ -n "${IN_OLD_IMAGE}" ]; then
+          echo "old=${IN_OLD_IMAGE}" >> $GITHUB_OUTPUT
+        elif [ -n "${IN_OLD_REF}" ]; then
           echo "old=localhost/reloader:old" >> $GITHUB_OUTPUT
           echo "build_old=true" >> $GITHUB_OUTPUT
         else
@@ -83,9 +88,9 @@ runs:
         fi
 
         # Determine new image
-        if [ -n "${{ inputs.new-image }}" ]; then
-          echo "new=${{ inputs.new-image }}" >> $GITHUB_OUTPUT
-        elif [ -n "${{ inputs.new-ref }}" ]; then
+        if [ -n "${IN_NEW_IMAGE}" ]; then
+          echo "new=${IN_NEW_IMAGE}" >> $GITHUB_OUTPUT
+        elif [ -n "${IN_NEW_REF}" ]; then
           echo "new=localhost/reloader:new" >> $GITHUB_OUTPUT
           echo "build_new=true" >> $GITHUB_OUTPUT
         else
@@ -97,21 +102,25 @@ runs:
     - name: Build old image from ref
       if: steps.images.outputs.build_old == 'true'
       shell: bash
+      env:
+        IN_OLD_REF: ${{ inputs.old-ref }}
       run: |
         CURRENT_SHA=$(git rev-parse HEAD)
-        git checkout ${{ inputs.old-ref }}
+        git checkout ${IN_OLD_REF}
         docker build -t localhost/reloader:old .
-        echo "Built old image from ref: ${{ inputs.old-ref }}"
+        echo "Built old image from ref: ${IN_OLD_REF}"
         git checkout $CURRENT_SHA
 
     - name: Build new image from ref
       if: steps.images.outputs.build_new == 'true'
       shell: bash
+      env:
+        IN_NEW_REF: ${{ inputs.new-ref }}
       run: |
         CURRENT_SHA=$(git rev-parse HEAD)
-        git checkout ${{ inputs.new-ref }}
+        git checkout ${IN_NEW_REF}
         docker build -t localhost/reloader:new .
-        echo "Built new image from ref: ${{ inputs.new-ref }}"
+        echo "Built new image from ref: ${IN_NEW_REF}"
         git checkout $CURRENT_SHA
 
     - name: Build new image from current checkout
@@ -124,15 +133,17 @@ runs:
     - name: Build loadtest binary
       shell: bash
       run: |
-        cd ${{ github.workspace }}/test/loadtest
+        cd ${GITHUB_WORKSPACE}/test/loadtest
         go build -o loadtest ./cmd/loadtest
 
     - name: Determine cluster name
       id: cluster
       shell: bash
+      env:
+        IN_KIND_CLUSTER: ${{ inputs.kind-cluster }}
       run: |
-        if [ -n "${{ inputs.kind-cluster }}" ]; then
-          echo "name=${{ inputs.kind-cluster }}" >> $GITHUB_OUTPUT
+        if [ -n "${IN_KIND_CLUSTER}" ]; then
+          echo "name=${IN_KIND_CLUSTER}" >> $GITHUB_OUTPUT
           echo "skip=true" >> $GITHUB_OUTPUT
         else
           echo "name=reloader-loadtest" >> $GITHUB_OUTPUT
@@ -141,34 +152,45 @@ runs:
 
     - name: Load images into Kind
       shell: bash
+      env:
+        CLUSTER_NAME: ${{ steps.cluster.outputs.name }}
+        IMAGES_OLD: ${{ steps.images.outputs.old }}
+        IMAGES_NEW: ${{ steps.images.outputs.new }}
       run: |
-        CLUSTER="${{ steps.cluster.outputs.name }}"
+        CLUSTER="${CLUSTER_NAME}"
 
-        if [ -n "${{ steps.images.outputs.old }}" ]; then
-          echo "Loading old image: ${{ steps.images.outputs.old }}"
-          kind load docker-image "${{ steps.images.outputs.old }}" --name "$CLUSTER" || true
+        if [ -n "${IMAGES_OLD}" ]; then
+          echo "Loading old image: ${IMAGES_OLD}"
+          kind load docker-image "${IMAGES_OLD}" --name "$CLUSTER" || true
         fi
 
-        echo "Loading new image: ${{ steps.images.outputs.new }}"
-        kind load docker-image "${{ steps.images.outputs.new }}" --name "$CLUSTER" || true
+        echo "Loading new image: ${IMAGES_NEW}"
+        kind load docker-image "${IMAGES_NEW}" --name "$CLUSTER" || true
 
     - name: Run load tests
       id: run
       shell: bash
+      env:
+        IMAGES_NEW: ${{ steps.images.outputs.new }}
+        IN_SCENARIOS: ${{ inputs.scenarios }}
+        IN_DURATION: ${{ inputs.duration }}
+        CLUSTER_NAME: ${{ steps.cluster.outputs.name }}
+        IMAGES_OLD: ${{ steps.images.outputs.old }}
+        CLUSTER_SKIP: ${{ steps.cluster.outputs.skip }}
       run: |
-        cd ${{ github.workspace }}/test/loadtest
+        cd ${GITHUB_WORKSPACE}/test/loadtest
 
-        ARGS="--new-image=${{ steps.images.outputs.new }}"
-        ARGS="$ARGS --scenario=${{ inputs.scenarios }}"
-        ARGS="$ARGS --duration=${{ inputs.duration }}"
-        ARGS="$ARGS --cluster-name=${{ steps.cluster.outputs.name }}"
+        ARGS="--new-image=${IMAGES_NEW}"
+        ARGS="$ARGS --scenario=${IN_SCENARIOS}"
+        ARGS="$ARGS --duration=${IN_DURATION}"
+        ARGS="$ARGS --cluster-name=${CLUSTER_NAME}"
         ARGS="$ARGS --skip-image-load"
 
-        if [ -n "${{ steps.images.outputs.old }}" ]; then
-          ARGS="$ARGS --old-image=${{ steps.images.outputs.old }}"
+        if [ -n "${IMAGES_OLD}" ]; then
+          ARGS="$ARGS --old-image=${IMAGES_OLD}"
         fi
 
-        if [ "${{ steps.cluster.outputs.skip }}" = "true" ]; then
+        if [ "${CLUSTER_SKIP}" = "true" ]; then
           ARGS="$ARGS --skip-cluster"
         fi
 
@@ -182,13 +204,15 @@ runs:
     - name: Generate summary
       id: summary
       shell: bash
+      env:
+        IN_TEST_TYPE: ${{ inputs.test-type }}
       run: |
-        cd ${{ github.workspace }}/test/loadtest
+        cd ${GITHUB_WORKSPACE}/test/loadtest
 
         # Generate markdown summary
         ./loadtest summary \
           --results-dir=./results \
-          --test-type=${{ inputs.test-type }} \
+          --test-type=${IN_TEST_TYPE} \
           --format=markdown > summary.md 2>/dev/null || true
 
         # Output to GitHub Step Summary
@@ -272,5 +296,7 @@ runs:
     - name: Cleanup Kind cluster (only if we created it)
       if: always() && steps.cluster.outputs.skip == 'false'
       shell: bash
+      env:
+        CLUSTER_NAME: ${{ steps.cluster.outputs.name }}
       run: |
-        kind delete cluster --name ${{ steps.cluster.outputs.name }} || true
+        kind delete cluster --name ${CLUSTER_NAME} || true

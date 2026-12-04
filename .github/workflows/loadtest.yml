@@ -1,7 +1,7 @@
 name: Load Test (Full)
 
 on:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] gated on author_association below; PR code runs only when a maintainer asks
     types: [created]
 
 permissions:
@@ -11,10 +11,13 @@ permissions:
 
 jobs:
   loadtest:
-    # Only run on PR comments with /loadtest command
+    # Only run on PR comments with /loadtest command, from someone with write access:
+    # this job builds and runs the PR's code (including .github/actions/loadtest from the
+    # PR head) in the base repository's context, so review the PR before commenting.
     if: |
       github.event.issue.pull_request &&
-      contains(github.event.comment.body, '/loadtest')
+      contains(github.event.comment.body, '/loadtest') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
 
     steps:
@@ -50,6 +53,7 @@ jobs:
         with:
           ref: ${{ steps.pr.outputs.head_sha }}
           fetch-depth: 0  # Full history for building from base ref
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
