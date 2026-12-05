@@ -3,7 +3,7 @@ name: PR Title
 # pull_request_target so the comment step also works on fork PRs.
 # Safe because nothing from the PR is checked out, the title only reaches the shell via env.
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] see above
     types: [opened, edited, synchronize, reopened]
     branches:
       - master
