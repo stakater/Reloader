@@ -20,7 +20,8 @@ bottom of this page.
   <tr>
     <td align="center"><img src="logos/stakater-cloud.svg" width="100" alt="Stakater Cloud"></td>
     <td align="center"><img src="logos/exelient-ab.svg" width="100" alt="Exelient AB"></td>
-    <td width="100"></td><td width="100"></td><td width="100"></td>
+    <td align="center"><img src="logos/oreon-it.svg" width="100" alt="Oreon IT"></td>
+    <td width="100"></td><td width="100"></td>
   </tr>
 </table>
 <!-- LOGO GRID END -->
@@ -33,6 +34,7 @@ bottom of this page.
 |---|---|---|---|---|
 | [Stakater Cloud](www.stakater.cloud) | "Reloader is foundational to Stakater Cloud — every secret rotation, config change, and cert renewal, handled automatically." | Secret rotation, Cert Renewal, Config Propagation | 4 regions, 800+ namespaces | 2024 |
 | [Exelient AB](www.exelient.se) | "The cert-manager + Reloader combo is gold. Renewed certs, live and hassle-free." | Secret rotation, Cert Renewal, Config Propagation | 1 cluster, 3 namespaces | 2026 |
+| [Oreon IT](https://www.oreonit.com/) | "Reloader rolls our deployments when a Secret or ConfigMap changes, including Secrets synced by External Secrets, so rotated credentials go live without manual restarts." | Secret rotation, Config Propagation | 1 cluster | 2026 |
 
 ---
 
