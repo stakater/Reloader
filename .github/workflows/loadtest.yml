@@ -9,7 +9,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write # result comment; read-only (and skipped) for fork PRs
+  pull-requests: write # result comment; fork PRs get a read-only token, so the comment call fails with 403 and is only logged
 
 jobs:
   loadtest:
@@ -57,5 +57,12 @@ jobs:
           pr-number: ${{ github.event.pull_request.number }}
           comment-header: |
             ## Load Test Results (Full A/B Comparison)
-            **Comparing:** `${{ github.event.pull_request.base.ref }}` → `${{ github.event.pull_request.head.ref }}`
+            **Comparing:** `${{ github.event.pull_request.base.ref }}` → `${{ github.event.pull_request.head.ref }}` (`${{ github.event.pull_request.head.sha }}`)
             **Triggered by:** @${{ github.event.sender.login }}
+
+      # The result comment cannot fail the run (fork PRs only log a 403), so fail here.
+      - name: Fail if the load test did not pass
+        if: steps.loadtest.outputs.status != 'pass'
+        run: |
+          echo "::error::Load test did not pass. See the job summary and artifacts."
+          exit 1

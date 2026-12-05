@@ -34,9 +34,9 @@ jobs:
           TARGET_VERSION: ${{ inputs.TARGET_VERSION }}
         run: |
           set -xue
-          # Target version must not contain 'v' prefix
-          if echo "$TARGET_VERSION" | grep -e '^v'; then
-            echo "::error::Target version '${TARGET_VERSION}' should not begin with a 'v' prefix, refusing to continue." >&2
+          # Strict semver without a 'v' prefix; the value later reaches a sed in the Makefile.
+          if [[ ! "$TARGET_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Target version '${TARGET_VERSION}' must be semver like 1.2.3 or 1.2.3-rc.1, without a 'v' prefix, refusing to continue." >&2
             exit 1
           fi
 
