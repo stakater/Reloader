@@ -30,24 +30,30 @@ jobs:
           ref: ${{ inputs.TARGET_BRANCH }}
 
       - name: Check if TARGET_VERSION is well formed.
+        env:
+          TARGET_VERSION: ${{ inputs.TARGET_VERSION }}
         run: |
           set -xue
-          # Target version must not contain 'v' prefix
-          if echo "${{ inputs.TARGET_VERSION }}" | grep -e '^v'; then
-            echo "::error::Target version '${{ inputs.TARGET_VERSION }}' should not begin with a 'v' prefix, refusing to continue." >&2
+          # Strict semver without a 'v' prefix; the value later reaches a sed in the Makefile.
+          if [[ ! "$TARGET_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Target version '${TARGET_VERSION}' must be semver like 1.2.3 or 1.2.3-rc.1, without a 'v' prefix, refusing to continue." >&2
             exit 1
           fi
 
       - name: Create VERSION information
+        env:
+          TARGET_VERSION: ${{ inputs.TARGET_VERSION }}
         run: |
           set -ue
-          echo "Bumping version from $(cat VERSION) to ${{ inputs.TARGET_VERSION }}"
-          echo "${{ inputs.TARGET_VERSION }}" > VERSION
+          echo "Bumping version from $(cat VERSION) to ${TARGET_VERSION}"
+          echo "${TARGET_VERSION}" > VERSION
 
       - name: Replace latest tag with version from input
+        env:
+          TARGET_VERSION: ${{ inputs.TARGET_VERSION }}
         run: |
           set -ue
-          VERSION=${{ inputs.TARGET_VERSION }} make update-manifests-version
+          VERSION="${TARGET_VERSION}" make update-manifests-version
           git diff
 
       - name: Generate new set of manifests
