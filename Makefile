@@ -110,7 +110,6 @@ build:
 
 GOVULNCHECK_VERSION ?= v1.10.0
 CHART_DIR ?= deployments/kubernetes/chart/reloader
-IMG ?= ghcr.io/stakater/reloader:latest
 
 vulncheck: ## Fail on known vulnerabilities reachable from Reloader's code (govulncheck)
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
@@ -119,11 +118,14 @@ scan-image: ## Fail on fixable HIGH/CRITICAL vulnerabilities in IMG (trivy)
 	trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln --ignorefile .trivyignore $(IMG)
 
 # Renders the chart first: trivy skips a chart whose dependencies are not vendored and still exits 0.
+# Two renders: cluster-wide (the default) and namespaced, the only mode that renders the Roles.
 scan-chart: ## Fail on HIGH/CRITICAL misconfigurations in the rendered Helm chart (trivy)
-	@tmp=$$(mktemp -d) && cp -R $(CHART_DIR) $$tmp/chart && \
+	@tmp=$$(mktemp -d) && cp -R $(CHART_DIR) $$tmp/chart && mkdir $$tmp/out && \
 	helm dependency build $$tmp/chart >/dev/null && \
-	helm template reloader $$tmp/chart > $$tmp/reloader.yaml && test -s $$tmp/reloader.yaml && \
-	trivy config --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore $$tmp/reloader.yaml
+	helm template reloader $$tmp/chart > $$tmp/out/cluster.yaml && test -s $$tmp/out/cluster.yaml && \
+	helm template reloader $$tmp/chart --set reloader.watchGlobally=false --set 'reloader.namespaces={team-a}' \
+		> $$tmp/out/namespaced.yaml && grep -q '^kind: Role$$' $$tmp/out/namespaced.yaml && \
+	trivy config --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore $$tmp/out
 
 lint: ## Run golangci-lint on the codebase
 	go tool golangci-lint run ./...

@@ -3,7 +3,7 @@ name: Security scan
 # Fails a PR on: Go vulnerabilities reachable from Reloader's code (govulncheck), fixable
 # HIGH/CRITICAL vulnerabilities in either image, and HIGH/CRITICAL misconfigurations in the
 # rendered Helm chart (trivy). Accepted findings live in .trivyignore, each with an expiry.
-# Tools are installed by version and checksum, not through third-party actions (SA-9916).
+# Tools are installed by version and checksum, not through third-party actions.
 on:
   pull_request:
     branches:
@@ -15,6 +15,9 @@ permissions: {}
 env:
   TRIVY_VERSION: 0.77.0
   TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 # trivy_0.77.0_Linux-64bit.tar.gz
+  # Same helm as the chart unit tests; pinned so a runner image update cannot change the render.
+  HELM_VERSION: 3.20.2
+  HELM_SHA256: 258e830a9e613c8a7a302d6059b4bb3b9758f2f3e1bb8ea0d707ce10a9a72fea # helm-v3.20.2-linux-amd64.tar.gz
 
 jobs:
   govulncheck:
@@ -57,18 +60,31 @@ jobs:
           rm trivy trivy.tgz
           trivy --version
 
+      - name: Install helm (pinned version, verified checksum)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o helm.tgz "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tgz" | sha256sum -c -
+          tar -xzf helm.tgz linux-amd64/helm
+          sudo install linux-amd64/helm /usr/local/bin/helm
+          helm version
+
       - name: Chart misconfigurations
         run: make scan-chart
 
+      # The image steps run even when the chart scan fails, so one run shows every finding.
       # amd64 only: enough to scan what the PR changes, without the multi-arch build.
       # The UBI image is built on top of this PR's image, not the last release.
       - name: Build images
+        if: ${{ !cancelled() }}
         run: |
           docker build -t reloader:scan .
           docker build -f Dockerfile.ubi --build-arg BUILDER_IMAGE=reloader:scan -t reloader:scan-ubi .
 
       - name: Image vulnerabilities (distroless)
+        if: ${{ !cancelled() }}
         run: make scan-image IMG=reloader:scan
 
       - name: Image vulnerabilities (UBI)
+        if: ${{ !cancelled() }}
         run: make scan-image IMG=reloader:scan-ubi

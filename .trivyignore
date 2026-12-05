@@ -6,5 +6,5 @@
 KSV-0041 exp:2027-06-01
 
 # KSV-0014: readOnlyRootFilesystem is not on by default in the chart. Turning it on changes
-# every install, so it is its own change (SA-9917).
+# every install, so it is its own change.
 KSV-0014 exp:2027-03-01
