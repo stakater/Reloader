@@ -75,3 +75,35 @@ tests:
         documentSelector:
           path: metadata.namespace
           value: watched-ns
+
+  # .trivyignore accepts KSV-0041 for reading Secrets. KSV-0041 also fires for write verbs,
+  # so these pin the verbs: a write verb on Secrets fails here, not silently behind the ignore.
+  - it: grants only read verbs on Secrets cluster wide
+    template: clusterrole.yaml
+    set:
+      reloader:
+        watchGlobally: true
+    asserts:
+      - equal:
+          path: rules[0]
+          value:
+            apiGroups: [""]
+            resources: [secrets, configmaps]
+            verbs: [list, get, watch]
+
+  - it: grants only read verbs on Secrets in a watched namespace
+    template: role.yaml
+    documentSelector:
+      path: metadata.namespace
+      value: team-a
+    set:
+      reloader:
+        watchGlobally: false
+        namespaces: [team-a]
+    asserts:
+      - equal:
+          path: rules[0]
+          value:
+            apiGroups: [""]
+            resources: [secrets, configmaps]
+            verbs: [list, get, watch]
