@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	_ "net/http/pprof"
+	_ "net/http/pprof" //nolint:gosec // G108: served only by the opt-in pprof server (EnablePProf)
 	"os"
 	"os/signal"
 	"syscall"
@@ -236,7 +236,9 @@ func validateHAEnvs() error {
 
 func startPProfServer(log logr.Logger) {
 	log.Info("Starting pprof server", "addr", cfg.PProfAddr)
-	if err := http.ListenAndServe(cfg.PProfAddr, nil); err != nil {
+	// No read/write timeout: pprof CPU and trace profiles stream for their whole duration.
+	srv := &http.Server{Addr: cfg.PProfAddr, ReadHeaderTimeout: 10 * time.Second}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Error(err, "Failed to start pprof server")
 	}
 }
