@@ -50,7 +50,7 @@ SKIP_BUILD=true RELOADER_IMAGE=ghcr.io/stakater/reloader:v1.2.0 make e2e
 
 ## Test Structure
 
-```
+```text
 test/e2e/
 ├── core/           # Core reload functionality
 ├── annotations/    # Annotation behaviors (auto, exclude, search/match)
@@ -70,6 +70,17 @@ test/e2e/
 | `openshift` | Requires OpenShift cluster |
 
 ## Writing Tests
+
+Every new test must meet the [quality rules](../../docs/adr/0001-e2e-test-strategy.md#3-quality-rules):
+
+- it can fail;
+- every "not reloaded" check has a positive control;
+- it asserts the outcome, not only the trigger;
+- a missing dependency fails the run instead of skipping it;
+- it runs in its own namespace;
+- it uses no fixed sleeps.
+
+Existing tests are being brought in line with these rules. [COVERAGE.md](COVERAGE.md) shows what the suite proves today; update it with every test you add or change.
 
 Use the workload adapter pattern for cross-workload tests:
 
