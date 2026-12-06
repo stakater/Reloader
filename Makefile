@@ -162,6 +162,8 @@ CONTAINER_RUNTIME ?= $(shell command -v docker 2>/dev/null || command -v podman 
 SKIP_BUILD ?= false
 # Number of parallel Ginkgo workers. Defaults to 1 (sequential). Override with GINKGO_PROCS=N.
 GINKGO_PROCS ?= 1
+# Packages and filters passed to Ginkgo. Override to run a subset, e.g. E2E_GINKGO_ARGS=./test/e2e/core/...
+E2E_GINKGO_ARGS ?= ./test/e2e/...
 
 .PHONY: e2e-setup
 e2e-setup: ## One-time setup: create Kind cluster and install dependencies (Argo, CSI, Vault)
@@ -185,7 +187,7 @@ else
 	kind load docker-image $(E2E_IMG) --name $(KIND_CLUSTER)
 endif
 endif
-	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) ./test/e2e/...
+	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) $(E2E_GINKGO_ARGS)
 
 .PHONY: e2e-cleanup
 e2e-cleanup: ## Cleanup: remove test resources and delete Kind cluster

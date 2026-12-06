@@ -33,21 +33,16 @@ jobs:
       DOC_SRC: README.md
       MD_LINT_CONFIG: .markdownlint.yaml
 
-  build:
-
+  lint:
     permissions:
       contents: read
-      pull-requests: write
-      issues: write
-
     runs-on: ubuntu-latest
-    name: Build
+    name: Lint
     steps:
     - name: Check out code
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
       with:
         ref: ${{github.event.pull_request.head.sha}}
-        fetch-depth: 0
 
     - name: Set up Helm
       uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5
@@ -61,6 +56,11 @@ jobs:
         helm-version: v3.20.2
         github-token: ${{ secrets.GITHUB_TOKEN }}
 
+    - name: Helm Lint
+      run: |
+        cd deployments/kubernetes/chart/reloader
+        helm lint
+
     - name: Set up Go
       uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
       with:
@@ -68,30 +68,66 @@ jobs:
         check-latest: true
         cache: false
 
-    - name: Create timestamp
-      id: prep
-      run: echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
-
-
-    # Highest v2 tag, used as the UBI builder image. Prereleases are kept as is,
-    # the release workflow publishes an image for every exact tag.
-    - name: Get Highest tag
-      id: highest_tag
-      run: |
-        highest=$(git tag -l 'v2.*' --sort -version:refname | head -n 1)
-        echo "tag=${highest}" >> $GITHUB_OUTPUT
-
     - name: Install Dependencies
-      run: |
-        make install
+      run: make install
 
     - name: Run golangci-lint
       run: make lint
 
-    - name: Helm Lint
-      run: |
-        cd deployments/kubernetes/chart/reloader
-        helm lint
+  unit:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    name: Unit Tests
+    steps:
+    - name: Check out code
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      with:
+        ref: ${{github.event.pull_request.head.sha}}
+
+    - name: Set up Go
+      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+      with:
+        go-version-file: 'go.mod'
+        check-latest: true
+        cache: false
+
+    - name: Run unit tests
+      run: make test
+
+  e2e:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    name: E2E (${{ matrix.shard.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - name: flags
+          ginkgo-args: ./test/e2e/flags/...
+        - name: core
+          ginkgo-args: ./test/e2e/core/...
+        # Everything else, so a new suite directory is never skipped.
+        - name: rest
+          ginkgo-args: --skip-package=test/e2e/flags,test/e2e/core ./test/e2e/...
+    steps:
+    - name: Check out code
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      with:
+        ref: ${{github.event.pull_request.head.sha}}
+
+    - name: Set up Helm
+      uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5
+      with:
+        version: v3.20.2
+
+    - name: Set up Go
+      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+      with:
+        go-version-file: 'go.mod'
+        check-latest: true
+        cache: false
 
     - name: Install kubectl
       run: |
@@ -109,12 +145,44 @@ jobs:
     - name: Create Kind Cluster and Setup E2E Dependencies
       run: KIND_CLUSTER=kind make e2e-setup
 
-    - name: Run unit tests
-      run: make test
-
     - name: Run E2E tests
-      run: KIND_CLUSTER=kind make e2e
+      run: KIND_CLUSTER=kind make e2e E2E_GINKGO_ARGS="${{ matrix.shard.ginkgo-args }}"
 
+  loadtest:
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    runs-on: ubuntu-latest
+    name: Load Tests
+    steps:
+    - name: Check out code
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      with:
+        ref: ${{github.event.pull_request.head.sha}}
+        fetch-depth: 0
+
+    - name: Set up Go
+      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+      with:
+        go-version-file: 'go.mod'
+        check-latest: true
+        cache: false
+
+    - name: Install kubectl
+      run: |
+        curl -LO "https://storage.googleapis.com/kubernetes-release/release/v${KUBERNETES_VERSION}/bin/linux/amd64/kubectl"
+        sudo install ./kubectl /usr/local/bin/ && rm kubectl
+        kubectl version --client=true
+
+    - name: Install Kind
+      run: |
+        curl -L -o kind https://github.com/kubernetes-sigs/kind/releases/download/v${KIND_VERSION}/kind-linux-amd64
+        sudo install ./kind /usr/local/bin && rm kind
+        kind version
+        kind version | grep -q ${KIND_VERSION}
+
+    # No kind-cluster input, so the action creates its own cluster.
     - name: Run quick A/B load tests
       uses: ./.github/actions/loadtest
       with:
@@ -122,9 +190,32 @@ jobs:
         # new-ref defaults to current checkout (PR branch)
         scenarios: 'S1,S4,S6'
         test-type: 'quick'
-        kind-cluster: 'kind'  # Use the existing cluster created above
         post-comment: 'true'
         pr-number: ${{ github.event.pull_request.number }}
+
+  build:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    name: Build
+    steps:
+    - name: Check out code
+      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      with:
+        ref: ${{github.event.pull_request.head.sha}}
+        fetch-depth: 0
+
+    - name: Create timestamp
+      id: prep
+      run: echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+
+    # Highest v2 tag, used as the UBI builder image. Prereleases are kept as is,
+    # the release workflow publishes an image for every exact tag.
+    - name: Get Highest tag
+      id: highest_tag
+      run: |
+        highest=$(git tag -l 'v2.*' --sort -version:refname | head -n 1)
+        echo "tag=${highest}" >> $GITHUB_OUTPUT
 
     - name: Generate Tags
       id: generate_tag
