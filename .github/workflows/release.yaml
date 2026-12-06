@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           token: ${{ secrets.PUBLISH_TOKEN }}
           fetch-depth: 0 # otherwise, you will fail to push refs to dest repo
@@ -36,16 +36,14 @@ jobs:
 
       # Setting up helm binary
       - name: Set up Helm
-        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        uses: stakater/actions/setup-helm@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           version: v3.20.2
 
       - name: Set up Go
-        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           go-version-file: 'go.mod'
-          check-latest: true
-          cache: false
 
       - name: Install Dependencies
         run: |
@@ -92,13 +90,13 @@ jobs:
         run: echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        uses: stakater/actions/setup-qemu@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        uses: stakater/actions/setup-buildx@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
 
       - name: Login to Docker Registry
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: stakater/actions/docker-login@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           username: ${{ secrets.STAKATER_DOCKERHUB_USERNAME }}
           password: ${{ secrets.STAKATER_DOCKERHUB_PASSWORD }}
@@ -108,7 +106,7 @@ jobs:
           echo DOCKER_IMAGE_REPOSITORY=$(echo ${{ github.repository }} | tr '[:upper:]' '[:lower:]') >> $GITHUB_ENV
 
       - name: Build and Push Docker Image to Docker registry
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: stakater/actions/docker-build-push@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           context: .
           file: ${{ env.DOCKER_FILE_PATH  }}
@@ -128,7 +126,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Build and Push Docker UBI Image to Docker registry
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: stakater/actions/docker-build-push@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           context: .
           file: ${{ env.DOCKER_UBI_FILE_PATH  }}
@@ -145,7 +143,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Login to ghcr registry
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: stakater/actions/docker-login@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           registry: ${{env.REGISTRY}}
           username: stakater-user
@@ -160,7 +158,7 @@ jobs:
       # Prereleases publish only their exact version, so `v2` always points at
       # the newest stable v2 build and never at a beta.
       - name: Build and Push Docker Image to ghcr registry
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: stakater/actions/docker-build-push@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           context: .
           file: ${{ env.DOCKER_FILE_PATH  }}
@@ -180,7 +178,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Build and Push Docker UBI Image to ghcr registry
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: stakater/actions/docker-build-push@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           context: .
           file: ${{ env.DOCKER_UBI_FILE_PATH  }}
@@ -200,20 +198,21 @@ jobs:
       ## Add steps to generate required artifacts for a release here(helm chart, operator manifest etc.)
       ##############################
 
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@5daf1e915a5f0af01ddbcd89a43b8061ff4f1a89 # v7.2.2
+      - name: Install GoReleaser
+        uses: stakater/actions/setup-goreleaser@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
-          version: latest
-          args: release --clean
+          version: 2.20.3
+
+      - name: Run GoReleaser
+        run: goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
 
       - name: Notify Slack
-        uses: 8398a7/action-slack@77eaa4f1c608a7d68b38af4e3f739dcd8cba273e # v3
+        uses: stakater/actions/slack-notify@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         if: always() # Pick up events even if the job fails or is canceled.
         with:
+          webhook-url: ${{ secrets.STAKATER_DELIVERY_SLACK_WEBHOOK }}
           status: ${{ job.status }}
           fields: repo,author,action,eventName,ref,workflow
-        env:
-          GITHUB_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
-          SLACK_WEBHOOK_URL: ${{ secrets.STAKATER_DELIVERY_SLACK_WEBHOOK }}
+          github-token: ${{ secrets.PUBLISH_TOKEN }}
