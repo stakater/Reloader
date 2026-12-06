@@ -182,7 +182,10 @@ jobs:
         kind version
         kind version | grep -q ${KIND_VERSION}
 
-    # No kind-cluster input, so the action creates its own cluster.
+    # Single-node cluster, as before the split. The binary's own 7-node cluster is flaky on hosted runners.
+    - name: Create Kind Cluster
+      run: kind create cluster --name kind
+
     - name: Run quick A/B load tests
       uses: ./.github/actions/loadtest
       with:
@@ -190,6 +193,7 @@ jobs:
         # new-ref defaults to current checkout (PR branch)
         scenarios: 'S1,S4,S6'
         test-type: 'quick'
+        kind-cluster: 'kind'
         post-comment: 'true'
         pr-number: ${{ github.event.pull_request.number }}
 
