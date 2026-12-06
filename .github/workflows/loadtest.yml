@@ -33,16 +33,14 @@ jobs:
         uses: stakater/actions/setup-buildx@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
 
       - name: Install kind
-        run: |
-          curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.20.0/kind-linux-amd64
-          chmod +x ./kind
-          sudo mv ./kind /usr/local/bin/kind
+        uses: stakater/actions/setup-kind@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v0.33.0
 
       - name: Install kubectl
-        run: |
-          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-          chmod +x kubectl
-          sudo mv kubectl /usr/local/bin/kubectl
+        uses: stakater/actions/setup-kubectl@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v1.37.3
 
       - name: Run full A/B comparison load test
         id: loadtest

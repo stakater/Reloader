@@ -58,17 +58,14 @@ jobs:
         run: make lint
 
       - name: Install kubectl
-        run: |
-          curl -LO "https://storage.googleapis.com/kubernetes-release/release/v${KUBERNETES_VERSION}/bin/linux/amd64/kubectl"
-          sudo install ./kubectl /usr/local/bin/ && rm kubectl
-          kubectl version --client=true
+        uses: stakater/actions/setup-kubectl@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v${{ env.KUBERNETES_VERSION }}
 
       - name: Install Kind
-        run: |
-          curl -L -o kind https://github.com/kubernetes-sigs/kind/releases/download/v${KIND_VERSION}/kind-linux-amd64
-          sudo install ./kind /usr/local/bin && rm kind
-          kind version
-          kind version | grep -q ${KIND_VERSION}
+        uses: stakater/actions/setup-kind@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v${{ env.KIND_VERSION }}
 
       - name: Create Kind Cluster
         run: |
