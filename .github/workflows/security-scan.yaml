@@ -3,7 +3,7 @@ name: Security scan
 # Fails a PR on: Go vulnerabilities reachable from Reloader's code (govulncheck), fixable
 # HIGH/CRITICAL vulnerabilities in either image, and HIGH/CRITICAL misconfigurations in the
 # rendered Helm chart (trivy). Accepted findings live in .trivyignore, each with an expiry.
-# Tools are installed by version and checksum, not through third-party actions.
+# Only stakater/actions; trivy and helm are pinned by version (each action verifies the checksum).
 on:
   pull_request:
     branches:
@@ -11,13 +11,6 @@ on:
       - 'v**'
 
 permissions: {}
-
-env:
-  TRIVY_VERSION: 0.77.0
-  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 # trivy_0.77.0_Linux-64bit.tar.gz
-  # Same helm as the chart unit tests; pinned so a runner image update cannot change the render.
-  HELM_VERSION: 3.20.2
-  HELM_SHA256: 258e830a9e613c8a7a302d6059b4bb3b9758f2f3e1bb8ea0d707ce10a9a72fea # helm-v3.20.2-linux-amd64.tar.gz
 
 jobs:
   govulncheck:
@@ -27,15 +20,14 @@ jobs:
       contents: read
     steps:
       - name: Check out code
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           go-version-file: go.mod
-          cache: false
 
       - name: govulncheck
         run: make vulncheck
@@ -47,27 +39,20 @@ jobs:
       contents: read
     steps:
       - name: Check out code
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           persist-credentials: false
 
-      - name: Install trivy (pinned version, verified checksum)
-        run: |
-          curl -sSfL -o trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -
-          tar -xzf trivy.tgz trivy
-          sudo install trivy /usr/local/bin/trivy
-          rm trivy trivy.tgz
-          trivy --version
+      - name: Install trivy
+        uses: stakater/actions/setup-trivy@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v0.76.2
 
-      - name: Install helm (pinned version, verified checksum)
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -sSfL -o helm.tgz "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz"
-          echo "${HELM_SHA256}  helm.tgz" | sha256sum -c -
-          tar -xzf helm.tgz linux-amd64/helm
-          sudo install linux-amd64/helm /usr/local/bin/helm
-          helm version
+      # Same helm as the chart unit tests; pinned so a runner image update cannot change the render.
+      - name: Install helm
+        uses: stakater/actions/setup-helm@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v3.20.2
 
       - name: Chart misconfigurations
         run: make scan-chart
