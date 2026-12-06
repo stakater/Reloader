@@ -187,6 +187,8 @@ else
 	kind load docker-image $(E2E_IMG) --name $(KIND_CLUSTER)
 endif
 endif
+	# The suites install the chart, which needs its dependency in charts/.
+	helm dependency build deployments/kubernetes/chart/reloader
 	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) $(E2E_GINKGO_ARGS)
 
 .PHONY: e2e-cleanup
