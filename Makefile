@@ -214,9 +214,42 @@ e2e-cleanup: ## Cleanup: remove test resources and delete Kind cluster
 .PHONY: e2e-ci
 e2e-ci: e2e-setup e2e e2e-cleanup ## CI pipeline: setup, run tests, cleanup
 
-.PHONY: docker-build
-docker-build: ## Build Docker image
-	$(CONTAINER_RUNTIME) build -t $(IMG) -f Dockerfile .
+##@ go-service contract (stakater/actions docs/pipelines.md): run by the standard CI, without secrets
+
+CHART_DIR ?= deployments/kubernetes/chart/reloader
+PLATFORMS ?= linux/amd64
+IMAGE_DIR ?= _out/images
+comma := ,
+empty :=
+space := $(empty) $(empty)
+# UBI has no 32-bit arm base image.
+UBI_PLATFORMS = $(subst $(space),$(comma),$(strip $(filter-out linux/arm linux/arm/v6 linux/arm/v7,$(subst $(comma),$(space),$(PLATFORMS)))))
+IMAGE_BUILD_ARGS = --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(GIT_COMMIT) --build-arg BUILD_DATE=$(BUILD_DATE) \
+	--build-arg EDITION=$(EDITION) --build-arg GOPROXY=$(GOPROXY) --build-arg GOPRIVATE=$(GOPRIVATE)
+
+.PHONY: verify helm-lint helm-test test-e2e docker-build
+verify: ## Fail if Go files are not gofmt'd or go.mod/go.sum are not tidy
+	test -z "$$(gofmt -l $$(git ls-files '*.go'))"
+	"$(GOCMD)" mod tidy -diff
+
+helm-lint: ## Lint the Helm chart
+	helm lint $(CHART_DIR)
+
+helm-test: ## Run the Helm chart's unit tests (helm-unittest plugin)
+	helm unittest $(CHART_DIR)
+
+test-e2e: e2e-ci ## E2E on a fresh Kind cluster (setup, tests, cleanup)
+
+docker-build: ## Build the distroless and UBI images for PLATFORMS as OCI archives in IMAGE_DIR (pushes nothing)
+	mkdir -p $(IMAGE_DIR)/distroless-layout
+	docker buildx build --platform $(PLATFORMS) $(IMAGE_BUILD_ARGS) -f Dockerfile \
+		--output type=oci,dest=$(IMAGE_DIR)/distroless-layout,tar=false .
+	tar -cf $(IMAGE_DIR)/distroless.tar -C $(IMAGE_DIR)/distroless-layout index.json oci-layout blobs
+	# UBI takes /manager from the distroless image just built, not from a released one.
+	docker buildx build --platform $(UBI_PLATFORMS) -f Dockerfile.ubi \
+		--build-arg BUILDER_IMAGE=reloader-distroless \
+		--build-context reloader-distroless=oci-layout://$(abspath $(IMAGE_DIR))/distroless-layout@$$(jq -r '.manifests[0].digest' $(IMAGE_DIR)/distroless-layout/index.json) \
+		--output type=oci,dest=$(IMAGE_DIR)/ubi.tar .
 
 stop:
 	@docker stop "${BINARY}"

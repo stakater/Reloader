@@ -1,99 +1,63 @@
-name: Pull Request Workflow for Helm Chart changes
+name: Helm Chart Version Gate
 
+# Chart lint and unit tests now run in the go-service standard (pull_request.yaml).
+# This gate stays until the standard's release side checks the version (stakater/actions
+# ST.1b): a PR labelled release/helm-chart must raise the chart version.
 on:
   pull_request:
     branches:
       - master
-      - 'v**'      
+      - 'v**'
     paths:
       - 'deployments/kubernetes/chart/reloader/**'
 
-env:
-  DOCKER_FILE_PATH: Dockerfile
-  DOCKER_UBI_FILE_PATH: Dockerfile.ubi
-  KUBERNETES_VERSION: "1.30.0"
-  KIND_VERSION: "0.23.0"
-  REGISTRY: ghcr.io
-
-# Default to no GITHUB_TOKEN permissions; each job opts into the minimum it needs.
 permissions: {}
 
 jobs:
-
-  helm-chart-validation:
-    permissions:
-      contents: read
-
-    runs-on: ubuntu-latest
-    name: Helm Chart Validation
-
-    steps:
-
-    - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
-      with:
-        ref: ${{github.event.pull_request.head.sha}}
-        fetch-depth: 0
-
-    # Setting up helm binary
-    - name: Set up Helm
-      uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
-      with:
-        version: v3.20.2
-
-    - name: Helm chart unit tests
-      uses: d3adb5/helm-unittest-action@850bc76597579183998069830d5fa8c3ef0ea34a # v2
-      with:
-        charts: deployments/kubernetes/chart/reloader
-        helm-version: v3.20.2
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-
   helm-version-validation:
-    needs: helm-chart-validation
-
     permissions:
       contents: read
 
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     name: Helm Version Validation
     if: ${{ contains(github.event.pull_request.labels.*.name, 'release/helm-chart') }}
 
     steps:
+      - name: Check out code
+        uses: stakater/actions/checkout@804e402acb52364f7699239beade54423d09247d # v0.4.0
+        with:
+          persist-credentials: false
 
-    - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
-      with:
-        ref: ${{github.event.pull_request.head.sha}}
-        fetch-depth: 0
+      - name: Set up Helm
+        uses: stakater/actions/setup-helm@804e402acb52364f7699239beade54423d09247d # v0.4.0
 
-    - name: Add Stakater Helm Repo
-      run: |
-        helm repo add stakater https://stakater.github.io/stakater-charts
+      - name: Set up yq
+        uses: stakater/actions/setup-yq@804e402acb52364f7699239beade54423d09247d # v0.4.0
 
-    - name: Get version for chart from helm repo
-      id: chart_eval
-      run: |
-        current_chart_version=$(helm search repo stakater/reloader --devel | tail -n 1 | awk '{print $2}')
-        echo "CURRENT_CHART_VERSION=$(echo ${current_chart_version})" >> $GITHUB_OUTPUT
+      - name: Read the published and the proposed chart versions
+        id: versions
+        run: |
+          set -euo pipefail
+          helm repo add stakater https://stakater.github.io/stakater-charts >/dev/null
+          # --devel includes prereleases so beta bumps are still gated.
+          published=$(helm search repo stakater/reloader --devel | tail -n 1 | awk '{print $2}')
+          proposed=$(yq e '.version' deployments/kubernetes/chart/reloader/Chart.yaml)
+          echo "published=$published proposed=$proposed"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "proposed=$proposed" >> "$GITHUB_OUTPUT"
 
-    - name: Get Updated Chart version from Chart.yaml
-      uses: mikefarah/yq@751d8ad57b84f1794661bc70c0afb92a22ad7b3c # v4.53.2
-      id: new_chart_version
-      with:
-        cmd: yq e '.version' deployments/kubernetes/chart/reloader/Chart.yaml
+      - name: Check Version
+        id: check-version
+        uses: stakater/actions/check-semver-increased@804e402acb52364f7699239beade54423d09247d # v0.4.0
+        with:
+          current-version: ${{ steps.versions.outputs.proposed }}
+          previous-version: ${{ steps.versions.outputs.published }}
+          # Chart betas (3.0.0-beta.1) are a valid bump.
+          allow-pre-release: true
 
-    # --devel above includes prereleases so beta bumps are still gated.
-    - name: Check Version
-      uses: aleoyakas/check-semver-increased-action@415c9c60054c2442c03478b6dd96a195deac6695 # v1
-      id: check-version
-      with:
-        current-version: ${{ steps.new_chart_version.outputs.result }}
-        previous-version: ${{ steps.chart_eval.outputs.CURRENT_CHART_VERSION }}
-        # Chart betas (3.0.0-beta.1) are a valid bump; the action rejects them by default.
-        allow-pre-release: true
-
-    - name: Fail if Helm Chart version isnt updated
-      if: steps.check-version.outputs.is-version-increased != 'true'
-      run: |
-        echo "Helm Chart Version wasnt updated"
-        exit 1
+      - name: Fail if Helm Chart version isnt updated
+        if: steps.check-version.outputs.is-version-increased != 'true'
+        run: |
+          set -euo pipefail
+          echo "Helm Chart Version wasnt updated"
+          exit 1

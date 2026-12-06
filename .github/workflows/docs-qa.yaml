@@ -1,0 +1,27 @@
+name: Docs QA
+
+# Moved unchanged out of the former pull_request.yaml when PR CI moved to the
+# go-service standard. Stays until stakater/actions has a docs standard.
+on:
+  pull_request:
+    branches:
+      - master
+      - 'v**'
+    paths:
+      - '**.md'
+      - '.markdownlint.yaml'
+      - '.vale.ini'
+      - '.github/md_config.json'
+
+permissions: {}
+
+jobs:
+  qa:
+    permissions:
+      contents: read
+      pull-requests: write # reusable workflow posts languagetool review comments
+    uses: stakater/.github/.github/workflows/pull_request_doc_qa.yaml@3dfb835dba6b596fe32e1d0f5eadbb4a3a139a1c # v0.0.163
+    with:
+      MD_CONFIG: .github/md_config.json
+      DOC_SRC: README.md
+      MD_LINT_CONFIG: .markdownlint.yaml
