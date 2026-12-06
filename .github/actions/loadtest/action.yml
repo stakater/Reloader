@@ -54,7 +54,7 @@ inputs:
 outputs:
   status:
     description: 'Overall test status: pass or fail'
-    value: ${{ steps.run.outputs.status }}
+    value: ${{ steps.summary.outputs.status }}
   summary:
     description: 'Markdown summary of results'
     value: ${{ steps.summary.outputs.summary }}
@@ -174,8 +174,7 @@ runs:
         fi
 
         echo "Running: ./loadtest run $ARGS"
-        # The binary logs failed scenarios and still exits 0, so no results also means fail.
-        if ./loadtest run $ARGS && [ -n "$(ls -A results 2>/dev/null)" ]; then
+        if ./loadtest run $ARGS; then
           echo "status=pass" >> $GITHUB_OUTPUT
         else
           echo "status=fail" >> $GITHUB_OUTPUT
@@ -184,6 +183,8 @@ runs:
     - name: Generate summary
       id: summary
       shell: bash
+      env:
+        RUN_STATUS: ${{ steps.run.outputs.status }}
       run: |
         cd ${{ github.workspace }}/test/loadtest
 
@@ -205,8 +206,17 @@ runs:
 
         # Get pass/fail counts from JSON
         COUNTS=$(./loadtest summary --format=json 2>/dev/null | head -20 || echo '{}')
-        echo "pass_count=$(echo "$COUNTS" | grep -o '"pass_count": [0-9]*' | grep -o '[0-9]*' || echo 0)" >> $GITHUB_OUTPUT
-        echo "fail_count=$(echo "$COUNTS" | grep -o '"fail_count": [0-9]*' | grep -o '[0-9]*' || echo 0)" >> $GITHUB_OUTPUT
+        PASS_COUNT=$(echo "$COUNTS" | grep -o '"pass_count": [0-9]*' | grep -o '[0-9]*' || echo 0)
+        FAIL_COUNT=$(echo "$COUNTS" | grep -o '"fail_count": [0-9]*' | grep -o '[0-9]*' || echo 0)
+        echo "pass_count=$PASS_COUNT" >> $GITHUB_OUTPUT
+        echo "fail_count=$FAIL_COUNT" >> $GITHUB_OUTPUT
+
+        # The binary exits 0 when a scenario fails or none runs, so the counts decide too.
+        if [ "$RUN_STATUS" = "pass" ] && [ "$PASS_COUNT" != "0" ] && [ "$FAIL_COUNT" = "0" ]; then
+          echo "status=pass" >> $GITHUB_OUTPUT
+        else
+          echo "status=fail" >> $GITHUB_OUTPUT
+        fi
 
     - name: Post PR comment
       if: inputs.post-comment == 'true' && inputs.pr-number != ''
@@ -217,7 +227,7 @@ runs:
       env:
         SUMMARY_PATH: ${{ github.workspace }}/test/loadtest/summary.md
         COMMENT_HEADER: ${{ inputs.comment-header }}
-        RUN_STATUS: ${{ steps.run.outputs.status }}
+        RUN_STATUS: ${{ steps.summary.outputs.status }}
         TEST_TYPE: ${{ inputs.test-type }}
         PR_NUMBER: ${{ inputs.pr-number }}
         RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
