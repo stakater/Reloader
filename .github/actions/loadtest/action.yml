@@ -139,7 +139,9 @@ runs:
           echo "skip=false" >> $GITHUB_OUTPUT
         fi
 
+    # Only for an existing cluster. Otherwise the loadtest binary creates the cluster and loads the images itself.
     - name: Load images into Kind
+      if: steps.cluster.outputs.skip == 'true'
       shell: bash
       run: |
         CLUSTER="${{ steps.cluster.outputs.name }}"
@@ -162,18 +164,18 @@ runs:
         ARGS="$ARGS --scenario=${{ inputs.scenarios }}"
         ARGS="$ARGS --duration=${{ inputs.duration }}"
         ARGS="$ARGS --cluster-name=${{ steps.cluster.outputs.name }}"
-        ARGS="$ARGS --skip-image-load"
 
         if [ -n "${{ steps.images.outputs.old }}" ]; then
           ARGS="$ARGS --old-image=${{ steps.images.outputs.old }}"
         fi
 
         if [ "${{ steps.cluster.outputs.skip }}" = "true" ]; then
-          ARGS="$ARGS --skip-cluster"
+          ARGS="$ARGS --skip-cluster --skip-image-load"
         fi
 
         echo "Running: ./loadtest run $ARGS"
-        if ./loadtest run $ARGS; then
+        # The binary logs failed scenarios and still exits 0, so no results also means fail.
+        if ./loadtest run $ARGS && [ -n "$(ls -A results 2>/dev/null)" ]; then
           echo "status=pass" >> $GITHUB_OUTPUT
         else
           echo "status=fail" >> $GITHUB_OUTPUT
