@@ -520,16 +520,12 @@ Parallel execution requires significant system resources:
 
 ### GitHub Actions
 
-Load tests can be triggered on pull requests by commenting `/loadtest`:
-
-```
-/loadtest
-```
+A maintainer (triage access or higher) starts the full load test on a pull request by adding the `loadtest` label.
 
 This will:
 1. Build a container image from the PR branch
 2. Run all load test scenarios against it
-3. Post results as a PR comment
+3. Post results as a PR comment (for a fork PR the token is read-only, so the results show only in the job summary)
 4. Upload detailed results as artifacts
 
 ### Make Target
