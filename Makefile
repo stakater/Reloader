@@ -238,7 +238,10 @@ helm-lint: ## Lint the Helm chart
 helm-test: ## Run the Helm chart's unit tests (helm-unittest plugin)
 	helm unittest $(CHART_DIR)
 
-test-e2e: e2e-ci ## E2E on a fresh Kind cluster (setup, tests, cleanup)
+test-e2e: ## E2E on a fresh Kind cluster (chart dependencies, setup, tests, cleanup)
+	# The e2e suite installs the chart from source; its enterprise subchart must be present.
+	helm dependency build $(CHART_DIR)
+	$(MAKE) e2e-ci
 
 docker-build: ## Build the distroless and UBI images for PLATFORMS as OCI archives in IMAGE_DIR (pushes nothing)
 	mkdir -p $(IMAGE_DIR)/distroless-layout
