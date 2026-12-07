@@ -39,16 +39,11 @@ var _ = SynchronizedBeforeSuite(
 		// orphaned namespaces don't accumulate on long-lived clusters.
 		DeferCleanup(setupEnv.CleanupOnFailure)
 
-		deployValues := map[string]string{
-			"reloader.reloadStrategy": "annotations",
-			"reloader.watchGlobally":  "false",
-		}
-		if utils.IsArgoRolloutsInstalled(context.Background(), setupEnv.RolloutsClient) {
-			deployValues["reloader.isArgoRollouts"] = "true"
+		argo := utils.IsArgoRolloutsInstalled(context.Background(), setupEnv.RolloutsClient)
+		if argo {
 			GinkgoWriter.Println("Deploying Reloader with Argo Rollouts support")
 		}
-
-		Expect(setupEnv.DeployAndWait(deployValues)).To(Succeed(), "Failed to deploy Reloader")
+		Expect(setupEnv.DeployAndWait(coreDeployValues(argo, nil))).To(Succeed(), "Failed to deploy Reloader")
 
 		data, err := json.Marshal(utils.SharedEnvData{
 			Namespace:   setupEnv.Namespace,
@@ -103,3 +98,20 @@ var _ = SynchronizedAfterSuite(
 		GinkgoWriter.Println("Core E2E Suite cleanup complete")
 	},
 )
+
+// coreDeployValues returns the Helm values for the core suite's Reloader, with overrides
+// applied on top. Every (re)deploy in the suite goes through it: DeployAndWait uses
+// --reset-values, so a value left out here is silently dropped for every later test.
+func coreDeployValues(argo bool, overrides map[string]string) map[string]string {
+	values := map[string]string{
+		"reloader.reloadStrategy": "annotations",
+		"reloader.watchGlobally":  "false",
+	}
+	if argo {
+		values["reloader.isArgoRollouts"] = "true"
+	}
+	for k, v := range overrides {
+		values[k] = v
+	}
+	return values
+}

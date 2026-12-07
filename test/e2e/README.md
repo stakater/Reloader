@@ -32,7 +32,9 @@ go tool ginkgo -v --focus="ConfigMap" ./test/e2e/...
 
 # Run by label
 go tool ginkgo -v --label-filter="csi" ./test/e2e/...
-go tool ginkgo -v --label-filter="!argo && !openshift" ./test/e2e/...
+
+# Run on a cluster without Argo Rollouts or CSI (exclude their specs explicitly)
+E2E_LABEL_FILTER='!argo && !csi && !openshift' make e2e
 
 # Test a specific image
 SKIP_BUILD=true RELOADER_IMAGE=ghcr.io/stakater/reloader:v1.2.0 make e2e
@@ -47,10 +49,11 @@ SKIP_BUILD=true RELOADER_IMAGE=ghcr.io/stakater/reloader:v1.2.0 make e2e
 | `KIND_CLUSTER` | `reloader-e2e`                   | Kind cluster name |
 | `E2E_TIMEOUT` | `45m`                            | Test timeout |
 | `GINKGO_PROCS` | `1`                              | Number of parallel Ginkgo worker processes |
+| `E2E_LABEL_FILTER` | `!openshift`                 | Ginkgo label filter. Exclude the dependencies your cluster lacks (see Labels) |
 
 ## Test Structure
 
-```
+```text
 test/e2e/
 ├── core/           # Core reload functionality
 ├── annotations/    # Annotation behaviors (auto, exclude, search/match)
@@ -62,6 +65,12 @@ test/e2e/
 ```
 
 ### Labels
+
+A spec that needs a dependency carries its label. If the run selects such a spec and the
+dependency is not installed, the spec **fails**; it is never skipped, so a green run means
+everything selected really ran. To run without a dependency, exclude its label with
+`E2E_LABEL_FILTER` (or `--label-filter`). kind has no OpenShift API, so `openshift` is
+excluded by default.
 
 | Label | Description |
 |-------|-------------|

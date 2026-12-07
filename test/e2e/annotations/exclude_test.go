@@ -1,8 +1,6 @@
 package annotations
 
 import (
-	"fmt"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -201,10 +199,7 @@ var _ = Describe("Exclude Annotation Tests", func() {
 	Context("Exclude annotation on pod template", func() {
 		PDescribeTable("should NOT reload when exclude annotation is on pod template only",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating two ConfigMaps")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,

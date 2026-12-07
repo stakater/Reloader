@@ -1,8 +1,6 @@
 package annotations
 
 import (
-	"fmt"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -167,10 +165,7 @@ var _ = Describe("Search and Match Annotation Tests", func() {
 	Context("with search annotation on pod template", func() {
 		PDescribeTable("should reload when search annotation is on pod template only",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap with match annotation")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
