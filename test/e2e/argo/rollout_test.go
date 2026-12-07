@@ -11,7 +11,7 @@ import (
 // are covered by core/workloads_test.go with Label("argo").
 // This file contains only Argo-specific tests that cannot be parameterized.
 
-var _ = Describe("Argo Rollout Strategy Tests", func() {
+var _ = Describe("Argo Rollout Strategy Tests", Label(utils.LabelArgo), func() {
 	var (
 		rolloutName   string
 		configMapName string
