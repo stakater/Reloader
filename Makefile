@@ -181,6 +181,8 @@ CONTAINER_RUNTIME ?= $(shell command -v docker 2>/dev/null || command -v podman 
 SKIP_BUILD ?= false
 # Number of parallel Ginkgo workers. Defaults to 1 (sequential). Override with GINKGO_PROCS=N.
 GINKGO_PROCS ?= 1
+# Packages and filters passed to Ginkgo. Override to run a subset, e.g. E2E_GINKGO_ARGS=./test/e2e/core/...
+E2E_GINKGO_ARGS ?= ./test/e2e/...
 # Specs that need a dependency the cluster lacks fail instead of skipping. Exclude a dependency
 # explicitly by label: kind has no OpenShift API, so openshift specs are excluded by default.
 E2E_LABEL_FILTER ?= !openshift
@@ -207,7 +209,9 @@ else
 	kind load docker-image $(E2E_IMG) --name $(KIND_CLUSTER)
 endif
 endif
-	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) --label-filter='$(E2E_LABEL_FILTER)' ./test/e2e/...
+	# The suites install the chart, which needs its dependency in charts/.
+	helm dependency build deployments/kubernetes/chart/reloader
+	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) --label-filter='$(E2E_LABEL_FILTER)' $(E2E_GINKGO_ARGS)
 
 .PHONY: e2e-cleanup
 e2e-cleanup: ## Cleanup: remove test resources and delete Kind cluster
