@@ -244,7 +244,7 @@ runs:
     - name: Post PR comment
       if: inputs.post-comment == 'true' && inputs.pr-number != ''
       continue-on-error: true
-      uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+      uses: stakater/actions/github-script@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       # Untrusted/templated values are passed via env and read with process.env
       # inside the script, so they are never interpolated into JS source.
       env:
@@ -296,7 +296,7 @@ runs:
           }
 
     - name: Upload results
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      uses: stakater/actions/upload-artifact@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       if: always()
       with:
         name: loadtest-${{ inputs.test-type }}-results
