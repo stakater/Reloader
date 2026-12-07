@@ -192,6 +192,10 @@ func TestHelmSetArgs(t *testing.T) {
 			want: []string{
 				"--set", "a=1",
 				"--set", "reloader.namespaceSelector=env=test",
+				// The chart renders the namespace selector only in global mode, so the mutant
+				// forces global mode, whatever the suite's scope (the CSI suite is scoped).
+				"--set", "reloader.watchGlobally=true",
+				"--set", "reloader.namespaces=null",
 				"--set", "reloader.namespaceSelector=" + mutantNeverLabel,
 				"--set", "reloader.resourceLabelSelector=" + mutantNeverLabel,
 			},

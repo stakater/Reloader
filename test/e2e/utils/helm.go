@@ -233,6 +233,8 @@ const (
 
 	// MutantNoop is a Reloader that is installed and healthy but never reloads anything:
 	// namespace and resource selectors that no namespace, ConfigMap or Secret matches.
+	// It forces global mode: the chart renders the namespace selector only there, and the
+	// CSI path ignores the resource selector by design, so a scoped suite would leak reloads.
 	MutantNoop = "noop"
 
 	mutantNeverLabel = "reloader-e2e-mutant=never"
@@ -245,6 +247,8 @@ func mutantValues(mutant string) ([]string, error) {
 		return nil, nil
 	case MutantNoop:
 		return []string{
+			"reloader.watchGlobally=true",
+			"reloader.namespaces=null",
 			"reloader.namespaceSelector=" + mutantNeverLabel,
 			"reloader.resourceLabelSelector=" + mutantNeverLabel,
 		}, nil
