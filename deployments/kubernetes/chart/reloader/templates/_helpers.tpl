@@ -160,6 +160,11 @@ so it is validated once regardless of which templates render.
 {{- if and .Values.reloader.watchGlobally (include "reloader-isScoped" .) -}}
 {{- fail "reloader.namespaces is set but reloader.watchGlobally is true; set reloader.watchGlobally=false to use scoped namespace mode." -}}
 {{- end -}}
+{{- /* The namespace selector is rendered only when watching globally (reloader-namespaceSelector);
+       in scoped mode it would be dropped without a word and filter nothing. */ -}}
+{{- if and (not .Values.reloader.watchGlobally) .Values.reloader.namespaceSelector -}}
+{{- fail "reloader.namespaceSelector is set but reloader.watchGlobally is false; a namespace selector only applies when watching globally. Set reloader.watchGlobally=true, or list the namespaces to watch in reloader.namespaces instead." -}}
+{{- end -}}
 {{- end -}}
 
 {{/*
