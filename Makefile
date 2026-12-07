@@ -175,6 +175,7 @@ test:
 
 E2E_IMG ?= ghcr.io/stakater/reloader:test
 E2E_TIMEOUT ?= 45m
+E2E_MUTATION_TIMEOUT ?= 90m
 KIND_CLUSTER ?= reloader-e2e
 CONTAINER_RUNTIME ?= $(shell command -v docker 2>/dev/null || command -v podman 2>/dev/null)
 # Set SKIP_BUILD=true to skip the image build/load steps and use a pre-built image.
@@ -183,6 +184,9 @@ SKIP_BUILD ?= false
 GINKGO_PROCS ?= 1
 # Packages and filters passed to Ginkgo. Override to run a subset, e.g. E2E_GINKGO_ARGS=./test/e2e/core/...
 E2E_GINKGO_ARGS ?= ./test/e2e/...
+# Specs that need a dependency the cluster lacks fail instead of skipping. Exclude a dependency
+# explicitly by label: kind has no OpenShift API, so openshift specs are excluded by default.
+E2E_LABEL_FILTER ?= !openshift
 
 .PHONY: e2e-setup
 e2e-setup: ## One-time setup: create Kind cluster and install dependencies (Argo, CSI, Vault)
@@ -208,7 +212,19 @@ endif
 endif
 	# The suites install the chart, which needs its dependency in charts/.
 	helm dependency build deployments/kubernetes/chart/reloader
-	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) $(E2E_GINKGO_ARGS)
+	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) --label-filter='$(E2E_LABEL_FILTER)' $(E2E_GINKGO_ARGS)
+
+# Mutation check: run the suite against a Reloader that is installed and healthy but never
+# reloads (E2E_MUTANT=noop). Every test must fail in its own It; a test that passes cannot
+# catch a broken Reloader. Expect ~45-60 min: every test waits out its timeout.
+E2E_MUTANT ?= noop
+E2E_REPORT_DIR ?= $(CURDIR)/test/e2e/reports
+
+.PHONY: e2e-mutation
+e2e-mutation: ## Mutation check: every e2e test must fail against a Reloader that never reloads
+	mkdir -p $(E2E_REPORT_DIR)
+	-E2E_MUTANT=$(E2E_MUTANT) RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going --procs=$(GINKGO_PROCS) --timeout=$(E2E_MUTATION_TIMEOUT) --label-filter='$(E2E_LABEL_FILTER)' --json-report=$(E2E_REPORT_DIR)/mutation.json ./test/e2e/...
+	"$(GOCMD)" run ./test/e2e/cmd/mutation-check $(E2E_REPORT_DIR)/mutation.json
 
 .PHONY: e2e-cleanup
 e2e-cleanup: ## Cleanup: remove test resources and delete Kind cluster

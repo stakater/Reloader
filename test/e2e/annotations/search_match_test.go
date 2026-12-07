@@ -1,9 +1,6 @@
 package annotations
 
 import (
-	"fmt"
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -82,19 +79,15 @@ var _ = Describe("Search and Match Annotation Tests", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the ConfigMap data")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control := utils.NewControlDeployment(ctx, kubeClient, testNamespace, utils.RandName("control"),
+				utils.WithConfigMapEnvFrom(configMapName), utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+			)
+			target := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName)
 			err = utils.UpdateConfigMap(ctx, kubeClient, testNamespace, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (negative test)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, testNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload when ConfigMap lacks match annotation")
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 
 		It("should NOT reload when resource has match but no Deployment has search", func() {
@@ -114,19 +107,15 @@ var _ = Describe("Search and Match Annotation Tests", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the ConfigMap data")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control := utils.NewControlDeployment(ctx, kubeClient, testNamespace, utils.RandName("control"),
+				utils.WithConfigMapEnvFrom(configMapName), utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+			)
+			target := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName)
 			err = utils.UpdateConfigMap(ctx, kubeClient, testNamespace, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (negative test)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, testNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment without search annotation should NOT reload even when ConfigMap has match")
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 
 		It("should reload only the deployment with search annotation when multiple deployments use same ConfigMap", func() {
@@ -161,26 +150,13 @@ var _ = Describe("Search and Match Annotation Tests", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the ConfigMap data")
-			// Capture the reload-annotation baselines before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload1, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
-			priorReload2, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName2, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			withSearch := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName)
+			withoutSearch := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName2)
 			err = utils.UpdateConfigMap(ctx, kubeClient, testNamespace, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
-			By("Waiting for first Deployment to be reloaded")
-			reloaded, err := adapter.WaitReloadedFrom(ctx, testNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload1, utils.ReloadTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeTrue(), "Deployment with search annotation should reload")
-
-			By("Verifying second Deployment was NOT reloaded")
-			reloaded2, err := adapter.WaitReloadedFrom(ctx, testNamespace, deploymentName2,
-				utils.AnnotationLastReloadedFrom, priorReload2, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded2).To(BeFalse(), "Deployment without search annotation should NOT reload")
+			By("Verifying the Deployment with search reloaded and the one without did not")
+			utils.ExpectNotReloaded(ctx, withoutSearch, withSearch)
 		})
 	})
 
@@ -189,10 +165,7 @@ var _ = Describe("Search and Match Annotation Tests", func() {
 	Context("with search annotation on pod template", func() {
 		PDescribeTable("should reload when search annotation is on pod template only",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap with match annotation")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,

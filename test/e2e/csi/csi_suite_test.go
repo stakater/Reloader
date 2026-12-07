@@ -41,10 +41,10 @@ var _ = SynchronizedBeforeSuite(
 		DeferCleanup(setupEnv.CleanupOnFailure)
 
 		if !utils.IsCSIDriverInstalled(context.Background(), setupEnv.CSIClient) {
-			Skip("CSI secrets store driver not installed - skipping CSI suite")
+			utils.FailMissingDependency(utils.LabelCSI, "The CSI Secrets Store driver")
 		}
 		if !utils.IsVaultProviderInstalled(context.Background(), setupEnv.KubeClient) {
-			Skip("Vault CSI provider not installed - skipping CSI suite")
+			utils.FailMissingDependency(utils.LabelCSI, "The Vault CSI provider")
 		}
 
 		Expect(setupEnv.DeployAndWait(map[string]string{

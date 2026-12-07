@@ -39,7 +39,7 @@ var _ = SynchronizedBeforeSuite(
 		DeferCleanup(setupEnv.CleanupOnFailure)
 
 		if !utils.IsArgoRolloutsInstalled(context.Background(), setupEnv.RolloutsClient) {
-			Skip("Argo Rollouts is not installed. Run ./scripts/e2e-cluster-setup.sh first")
+			utils.FailMissingDependency(utils.LabelArgo, "Argo Rollouts")
 		}
 		GinkgoWriter.Println("Argo Rollouts is installed")
 

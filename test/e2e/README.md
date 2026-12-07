@@ -32,7 +32,9 @@ go tool ginkgo -v --focus="ConfigMap" ./test/e2e/...
 
 # Run by label
 go tool ginkgo -v --label-filter="csi" ./test/e2e/...
-go tool ginkgo -v --label-filter="!argo && !openshift" ./test/e2e/...
+
+# Run on a cluster without Argo Rollouts or CSI (exclude their specs explicitly)
+E2E_LABEL_FILTER='!argo && !csi && !openshift' make e2e
 
 # Test a specific image
 SKIP_BUILD=true RELOADER_IMAGE=ghcr.io/stakater/reloader:v1.2.0 make e2e
@@ -48,10 +50,11 @@ SKIP_BUILD=true RELOADER_IMAGE=ghcr.io/stakater/reloader:v1.2.0 make e2e
 | `E2E_TIMEOUT` | `45m`                            | Test timeout |
 | `GINKGO_PROCS` | `1`                              | Number of parallel Ginkgo worker processes |
 | `E2E_GINKGO_ARGS` | `./test/e2e/...`              | Packages and filters passed to Ginkgo, e.g. `./test/e2e/core/...` |
+| `E2E_LABEL_FILTER` | `!openshift`                 | Ginkgo label filter. Exclude the dependencies your cluster lacks (see Labels) |
 
 ## Test Structure
 
-```
+```text
 test/e2e/
 ├── core/           # Core reload functionality
 ├── annotations/    # Annotation behaviors (auto, exclude, search/match)
@@ -63,6 +66,12 @@ test/e2e/
 ```
 
 ### Labels
+
+A spec that needs a dependency carries its label. If the run selects such a spec and the
+dependency is not installed, the spec **fails**; it is never skipped, so a green run means
+everything selected really ran. To run without a dependency, exclude its label with
+`E2E_LABEL_FILTER` (or `--label-filter`). kind has no OpenShift API, so `openshift` is
+excluded by default.
 
 | Label | Description |
 |-------|-------------|
@@ -76,10 +85,7 @@ Use the workload adapter pattern for cross-workload tests:
 
 ```go
 DescribeTable("should reload when ConfigMap changes", func(workloadType utils.WorkloadType) {
-    adapter := registry.Get(workloadType)
-    if adapter == nil {
-        Skip(fmt.Sprintf("%s not available", workloadType))
-    }
+    adapter := registry.Require(workloadType) // fails, never skips, if its dependency is missing
 
     // Create resources
     _, err := utils.CreateConfigMap(ctx, kubeClient, ns, cmName, map[string]string{"key": "v1"}, nil)
@@ -110,6 +116,21 @@ DescribeTable("should reload when ConfigMap changes", func(workloadType utils.Wo
     Entry("ArgoRollout", Label("argo"), utils.WorkloadArgoRollout),
 )
 ```
+
+## Mutation Check
+
+A test that passes against a broken Reloader cannot catch that bug. The mutation check runs the
+whole suite against a Reloader that is installed and healthy but never reloads
+(`E2E_MUTANT=noop`: namespace and resource selectors that match nothing). Every test must then
+fail in its own `It`:
+
+```bash
+make e2e-mutation   # after make e2e-setup and loading the image; ~45-60 min
+```
+
+The result lists every test that **survived** (passed against the mutant) and every test that is
+**inconclusive** (failed in setup, so its assertions never ran). Either one fails the check.
+CI runs it nightly and on pull requests that change `test/e2e` (`.github/workflows/e2e-mutation.yaml`).
 
 ## Debugging
 

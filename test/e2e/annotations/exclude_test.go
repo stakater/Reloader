@@ -1,9 +1,6 @@
 package annotations
 
 import (
-	"fmt"
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -66,19 +63,15 @@ var _ = Describe("Exclude Annotation Tests", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the excluded ConfigMap")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control := utils.NewControlDeployment(ctx, kubeClient, testNamespace, utils.RandName("control"),
+				utils.WithConfigMapEnvFrom(configMapName), utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+			)
+			target := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName)
 			err = utils.UpdateConfigMap(ctx, kubeClient, testNamespace, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (excluded ConfigMap)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, testNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload when excluded ConfigMap changes")
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 
 		It("should reload when non-excluded ConfigMap changes", func() {
@@ -149,19 +142,15 @@ var _ = Describe("Exclude Annotation Tests", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the excluded Secret")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control := utils.NewControlDeployment(ctx, kubeClient, testNamespace, utils.RandName("control"),
+				utils.WithSecretEnvFrom(secretName), utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+			)
+			target := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName)
 			err = utils.UpdateSecretFromStrings(ctx, kubeClient, testNamespace, secretName, map[string]string{"password": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (excluded Secret)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, testNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload when excluded Secret changes")
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 
 		It("should reload when non-excluded Secret changes", func() {
@@ -210,10 +199,7 @@ var _ = Describe("Exclude Annotation Tests", func() {
 	Context("Exclude annotation on pod template", func() {
 		PDescribeTable("should NOT reload when exclude annotation is on pod template only",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating two ConfigMaps")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -241,19 +227,15 @@ var _ = Describe("Exclude Annotation Tests", func() {
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Updating the excluded ConfigMap")
-				// Capture the reload-annotation baseline before the trigger to avoid the
-				// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-				priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, workloadName, utils.AnnotationLastReloadedFrom)
-				Expect(err).NotTo(HaveOccurred())
+				control := utils.NewControlDeployment(ctx, kubeClient, testNamespace, utils.RandName("control"),
+					utils.WithConfigMapEnvFrom(configMapName), utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+				)
+				target := utils.MustReloadProbe(ctx, adapter, testNamespace, workloadName)
 				err = utils.UpdateConfigMap(ctx, kubeClient, testNamespace, configMapName, map[string]string{"key": "updated"})
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Verifying workload was NOT reloaded (excluded ConfigMap)")
-				time.Sleep(utils.NegativeTestWait)
-				reloaded, err := adapter.WaitReloadedFrom(ctx, testNamespace, workloadName,
-					utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-				Expect(err).NotTo(HaveOccurred())
-				Expect(reloaded).To(BeFalse(), "%s should NOT reload with exclude on pod template", workloadType)
+				utils.ExpectNotReloaded(ctx, target, control)
 			},
 			Entry("Deployment", utils.WorkloadDeployment),
 			Entry("DaemonSet", utils.WorkloadDaemonSet),

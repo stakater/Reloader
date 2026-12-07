@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -75,9 +76,11 @@ func DeployReloader(opts DeployOptions) error {
 		"--timeout", opts.Timeout,
 	}
 
-	for key, value := range opts.Values {
-		args = append(args, "--set", fmt.Sprintf("%s=%s", key, value))
+	setArgs, err := helmSetArgs(opts.Values, os.Getenv(MutantEnv))
+	if err != nil {
+		return err
 	}
+	args = append(args, setArgs...)
 
 	cmd := exec.Command("helm", args...)
 	output, err := Run(cmd)
@@ -219,4 +222,59 @@ func ReloaderPodSelector(releaseName string) string {
 		releaseName = DefaultHelmReleaseName
 	}
 	return "app=" + ReloaderDeploymentName(releaseName)
+}
+
+// Mutation check. With E2E_MUTANT set, every Reloader the suite deploys is deliberately broken,
+// and every test must fail: a test that still passes cannot catch that kind of bug. Run it with
+// `make e2e-mutation`, which turns the result around.
+const (
+	// MutantEnv selects the mutant. Empty means a normal run.
+	MutantEnv = "E2E_MUTANT"
+
+	// MutantNoop is a Reloader that is installed and healthy but never reloads anything:
+	// namespace and resource selectors that no namespace, ConfigMap or Secret matches.
+	// It forces global mode: the chart renders the namespace selector only there, and the
+	// CSI path ignores the resource selector by design, so a scoped suite would leak reloads.
+	MutantNoop = "noop"
+
+	mutantNeverLabel = "reloader-e2e-mutant=never"
+)
+
+// mutantValues returns the Helm values that turn a deployment into the mutant.
+func mutantValues(mutant string) ([]string, error) {
+	switch mutant {
+	case "":
+		return nil, nil
+	case MutantNoop:
+		return []string{
+			"reloader.watchGlobally=true",
+			"reloader.namespaces=null",
+			"reloader.namespaceSelector=" + mutantNeverLabel,
+			"reloader.resourceLabelSelector=" + mutantNeverLabel,
+		}, nil
+	default:
+		return nil, fmt.Errorf("unknown %s %q (known: %q)", MutantEnv, mutant, MutantNoop)
+	}
+}
+
+// helmSetArgs returns the --set arguments for the values, in a stable order, followed by the
+// mutant's values. Helm applies --set in order, so the mutant overrides the suite's values.
+func helmSetArgs(values map[string]string, mutant string) ([]string, error) {
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var args []string
+	for _, k := range keys {
+		args = append(args, "--set", fmt.Sprintf("%s=%s", k, values[k]))
+	}
+	mutated, err := mutantValues(mutant)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range mutated {
+		args = append(args, "--set", v)
+	}
+	return args, nil
 }
