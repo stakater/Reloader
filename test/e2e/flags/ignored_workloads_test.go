@@ -1,8 +1,6 @@
 package flags
 
 import (
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -63,20 +61,22 @@ var _ = Describe("Ignored Workloads Flag Tests", Serial, func() {
 			)
 			Expect(err).NotTo(HaveOccurred())
 
+			Expect(cronJobAdapter.WaitReady(ctx, ignoreNS, cronJobName, utils.WorkloadReadyTimeout)).To(Succeed())
+
+			By("Creating a control Deployment that the same change must reload")
+			control := utils.NewControlDeployment(ctx, kubeClient, ignoreNS, utils.RandName("control"),
+				utils.WithConfigMapEnvFrom(configMapName),
+				utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+			)
+			// A CronJob is reloaded by creating a Job from it; its fingerprint includes those Jobs.
+			target := utils.MustReloadProbe(ctx, cronJobAdapter, ignoreNS, cronJobName)
+
 			By("Updating the ConfigMap")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := cronJobAdapter.GetPodTemplateAnnotation(ctx, ignoreNS, cronJobName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
 			err = utils.UpdateConfigMap(ctx, kubeClient, ignoreNS, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
-			By("Verifying CronJob was NOT reloaded (ignoreCronJobs=true)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := cronJobAdapter.WaitReloadedFrom(ctx, ignoreNS, cronJobName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "CronJob should NOT reload when ignoreCronJobs=true")
+			By("Verifying the control reloaded and the CronJob did not start a Job (ignoreCronJobs=true)")
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 
 		It("should still reload Deployments when ignoreCronJobs=true", func() {
@@ -150,20 +150,22 @@ var _ = Describe("Ignored Workloads Flag Tests", Serial, func() {
 			)
 			Expect(err).NotTo(HaveOccurred())
 
+			Expect(cronJobAdapter.WaitReady(ctx, ignoreNS, cronJobName, utils.WorkloadReadyTimeout)).To(Succeed())
+
+			By("Creating a control Deployment that the same change must reload")
+			control := utils.NewControlDeployment(ctx, kubeClient, ignoreNS, utils.RandName("control"),
+				utils.WithConfigMapEnvFrom(configMapName),
+				utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+			)
+			// A CronJob is reloaded by creating a Job from it; its fingerprint includes those Jobs.
+			target := utils.MustReloadProbe(ctx, cronJobAdapter, ignoreNS, cronJobName)
+
 			By("Updating the ConfigMap")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := cronJobAdapter.GetPodTemplateAnnotation(ctx, ignoreNS, cronJobName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
 			err = utils.UpdateConfigMap(ctx, kubeClient, ignoreNS, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
-			By("Verifying CronJob was NOT reloaded")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := cronJobAdapter.WaitReloadedFrom(ctx, ignoreNS, cronJobName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "CronJob should NOT reload when ignoreCronJobs=true and ignoreJobs=true")
+			By("Verifying the control reloaded and the CronJob did not start a Job")
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 	})
 })
