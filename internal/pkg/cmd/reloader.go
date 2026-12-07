@@ -11,15 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stakater/Reloader/internal/pkg/constants"
-	"github.com/stakater/Reloader/internal/pkg/leadership"
-
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/tools/leaderelection"
 
+	"github.com/stakater/Reloader/internal/pkg/constants"
 	"github.com/stakater/Reloader/internal/pkg/controller"
+	"github.com/stakater/Reloader/internal/pkg/leadership"
 	"github.com/stakater/Reloader/internal/pkg/metrics"
 	"github.com/stakater/Reloader/internal/pkg/options"
 	"github.com/stakater/Reloader/internal/pkg/util"
@@ -271,6 +270,8 @@ func startReloader(cmd *cobra.Command, args []string) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		leadership.RunLeaderElection(lock, ctx, cancel, podName, controllers)
+	} else {
+		go controller.RecoverPausedDeployments(context.Background(), controllers)
 	}
 
 	common.PublishMetaInfoConfigmap(clientset)

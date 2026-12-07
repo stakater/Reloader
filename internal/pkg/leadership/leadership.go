@@ -72,6 +72,11 @@ func RunLeaderElection(lock *resourcelock.LeaseLock, ctx context.Context, cancel
 							ctrl.Run(1, stopCh)
 						}(ctrl, stopChannels[i])
 					}
+					controllerWg.Add(1)
+					go func() {
+						defer controllerWg.Done()
+						controller.RecoverPausedDeployments(c, controllers)
+					}()
 				},
 				OnStoppedLeading: func() {
 					logrus.Info("no longer leader, shutting down")

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -202,14 +203,26 @@ func (c *Controller) Add(obj interface{}, isInInitialList bool) {
 	}
 }
 
+func (c *Controller) isNamespaceIgnored(ns string) bool {
+	return c.ignoredNamespaces.Contains(ns)
+}
+
+func (c *Controller) isNamespaceSelected(ns string) bool {
+	if len(c.namespaceSelector) == 0 {
+		return true
+	}
+	_, ok := loadSelectedNamespaces()[ns]
+	return ok
+}
+
 func (c *Controller) resourceInIgnoredNamespace(raw interface{}) bool {
 	switch obj := raw.(type) {
 	case *v1.ConfigMap:
-		return c.ignoredNamespaces.Contains(obj.Namespace)
+		return c.isNamespaceIgnored(obj.Namespace)
 	case *v1.Secret:
-		return c.ignoredNamespaces.Contains(obj.Namespace)
+		return c.isNamespaceIgnored(obj.Namespace)
 	case *csiv1.SecretProviderClassPodStatus:
-		return c.ignoredNamespaces.Contains(obj.Namespace)
+		return c.isNamespaceIgnored(obj.Namespace)
 	}
 	return false
 }
@@ -219,7 +232,6 @@ func (c *Controller) resourceInSelectedNamespaces(raw interface{}) bool {
 		return true
 	}
 
-	namespaces := loadSelectedNamespaces()
 	var ns string
 	switch object := raw.(type) {
 	case *v1.ConfigMap:
@@ -231,8 +243,7 @@ func (c *Controller) resourceInSelectedNamespaces(raw interface{}) bool {
 	default:
 		return false
 	}
-	_, ok := namespaces[ns]
-	return ok
+	return c.isNamespaceSelected(ns)
 }
 
 func (c *Controller) addSelectedNamespaceToCache(namespace v1.Namespace) {
@@ -463,6 +474,54 @@ func (c *Controller) handleErr(err error, key interface{}) {
 	logrus.Debugf("Dropping the key %q out of the queue: %v", key, err)
 
 	c.collectors.RecordEventProcessed("unknown", c.resource, "dropped")
+}
+
+// RecoverPausedDeployments scans the namespaces watched by controllers for
+// Deployments left paused by Reloader and recreates their resume timers or
+// resumes expired ones. When a namespace selector is configured, it waits for
+// the namespace informer to sync so it reuses selectedNamespacesCache.
+func RecoverPausedDeployments(ctx context.Context, controllers []*Controller) {
+	if options.WebhookUrl != "" || len(controllers) == 0 {
+		return
+	}
+
+	var (
+		nsCtrl          *Controller
+		scopeCtrl       *Controller
+		watchNamespaces []string
+		seenNamespaces  = make(map[string]struct{})
+	)
+	for _, c := range controllers {
+		if c == nil {
+			continue
+		}
+		if c.resource == "namespaces" {
+			nsCtrl = c
+			continue
+		}
+		if scopeCtrl == nil {
+			scopeCtrl = c
+		}
+		if _, seen := seenNamespaces[c.namespace]; !seen {
+			seenNamespaces[c.namespace] = struct{}{}
+			watchNamespaces = append(watchNamespaces, c.namespace)
+		}
+	}
+	if scopeCtrl == nil || scopeCtrl.client == nil || len(watchNamespaces) == 0 {
+		return
+	}
+
+	if len(scopeCtrl.namespaceSelector) > 0 && nsCtrl != nil {
+		if !cache.WaitForCacheSync(ctx.Done(), nsCtrl.informer.HasSynced) {
+			return
+		}
+	}
+
+	shouldWatchNamespace := func(ns string) bool {
+		return !scopeCtrl.isNamespaceIgnored(ns) && scopeCtrl.isNamespaceSelected(ns)
+	}
+
+	handler.RecoverPausedDeploymentsWithRetry(ctx, kube.Clients{KubernetesClient: scopeCtrl.client}, watchNamespaces, shouldWatchNamespace)
 }
 
 func getClientForResource(resource string, coreClient kubernetes.Interface) (cache.Getter, error) {

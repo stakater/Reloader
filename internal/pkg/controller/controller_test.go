@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -8,8 +9,12 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
+	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	testclient "k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/util/workqueue"
 
@@ -1034,4 +1039,100 @@ func TestHandlersWithIgnoredResource(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRecoverPausedDeployments(t *testing.T) {
+	expiredAt := time.Now().Add(-6 * time.Minute).Format(time.RFC3339)
+	newPaused := func(ns, name string) *appsv1.Deployment {
+		return &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: ns,
+				Annotations: map[string]string{
+					options.PauseDeploymentTimeAnnotation: expiredAt,
+					options.PauseDeploymentAnnotation:     "5m",
+				},
+			},
+			Spec: appsv1.DeploymentSpec{Paused: true},
+		}
+	}
+
+	t.Run("reuses selectedNamespacesCache and ignoredNamespaces without listing namespaces", func(t *testing.T) {
+		resetGlobalState()
+		storeSelectedNamespaces([]string{"prod", "prod-ignored"})
+		fakeClient := testclient.NewClientset(
+			newPaused("prod", "d1"),
+			newPaused("prod-ignored", "d2"),
+			newPaused("dev", "d3"),
+		)
+		fakeClient.PrependReactor("list", "namespaces", func(clienttesting.Action) (bool, runtime.Object, error) {
+			t.Fatal("Namespaces().List must not be called; recovery should reuse selectedNamespacesCache")
+			return true, nil, nil
+		})
+
+		ctrl := &Controller{
+			client:            fakeClient,
+			namespace:         metav1.NamespaceAll,
+			resource:          "configmaps",
+			ignoredNamespaces: []string{"prod-ignored"},
+			namespaceSelector: "env=prod",
+		}
+		RecoverPausedDeployments(context.Background(), []*Controller{ctrl})
+
+		for _, tc := range []struct {
+			ns, name   string
+			wantPaused bool
+		}{
+			{"prod", "d1", false},
+			{"prod-ignored", "d2", true},
+			{"dev", "d3", true},
+		} {
+			got, err := fakeClient.AppsV1().Deployments(tc.ns).Get(context.Background(), tc.name, metav1.GetOptions{})
+			assert.NoError(t, err)
+			assert.Equal(t, tc.wantPaused, got.Spec.Paused, "%s/%s", tc.ns, tc.name)
+		}
+	})
+
+	t.Run("deduplicates scoped namespaces across controllers and skips webhook mode", func(t *testing.T) {
+		origWebhook := options.WebhookUrl
+		t.Cleanup(func() { options.WebhookUrl = origWebhook })
+
+		fakeClient := testclient.NewClientset(
+			newPaused("team-a", "da"),
+			newPaused("team-b", "db"),
+			newPaused("other", "do"),
+		)
+		listCounts := map[string]int{}
+		fakeClient.PrependReactor("list", "deployments", func(a clienttesting.Action) (bool, runtime.Object, error) {
+			listCounts[a.GetNamespace()]++
+			return false, nil, nil
+		})
+
+		controllers := []*Controller{
+			{client: fakeClient, namespace: "team-a", resource: "configmaps"},
+			{client: fakeClient, namespace: "team-a", resource: "secrets"},
+			{client: fakeClient, namespace: "team-b", resource: "configmaps"},
+		}
+
+		options.WebhookUrl = "https://example.invalid/webhook"
+		RecoverPausedDeployments(context.Background(), controllers)
+		assert.Empty(t, listCounts, "should skip listing deployments when webhook-url is set")
+
+		options.WebhookUrl = ""
+		RecoverPausedDeployments(context.Background(), controllers)
+		assert.Equal(t, map[string]int{"team-a": 1, "team-b": 1}, listCounts)
+
+		for _, tc := range []struct {
+			ns, name   string
+			wantPaused bool
+		}{
+			{"team-a", "da", false},
+			{"team-b", "db", false},
+			{"other", "do", true},
+		} {
+			got, err := fakeClient.AppsV1().Deployments(tc.ns).Get(context.Background(), tc.name, metav1.GetOptions{})
+			assert.NoError(t, err)
+			assert.Equal(t, tc.wantPaused, got.Spec.Paused, "%s/%s", tc.ns, tc.name)
+		}
+	})
 }
