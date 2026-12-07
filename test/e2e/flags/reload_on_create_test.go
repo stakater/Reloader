@@ -18,7 +18,6 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		createNamespace = "create-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -27,8 +26,10 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, createNamespace, configMapName)
 	})
 
-	Context("with reloadOnCreate=true flag", func() {
-		BeforeEach(func() {
+	Context("with reloadOnCreate=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			createNamespace = "create-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, createNamespace)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -41,7 +42,7 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, createNamespace)
 		})
@@ -104,8 +105,10 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 		})
 	})
 
-	Context("with reloadOnCreate=false (default)", func() {
-		BeforeEach(func() {
+	Context("with reloadOnCreate=false (default)", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			createNamespace = "create-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, createNamespace)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -116,7 +119,7 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, createNamespace)
 		})

@@ -18,7 +18,6 @@ var _ = Describe("Auto Reload All Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		autoNamespace = "auto-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -27,8 +26,10 @@ var _ = Describe("Auto Reload All Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, autoNamespace, configMapName)
 	})
 
-	Context("with autoReloadAll=true flag", func() {
-		BeforeEach(func() {
+	Context("with autoReloadAll=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			autoNamespace = "auto-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, autoNamespace)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -41,7 +42,7 @@ var _ = Describe("Auto Reload All Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, autoNamespace)
 		})

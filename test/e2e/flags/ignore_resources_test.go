@@ -20,7 +20,6 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
 		secretName = utils.RandName("secret")
-		ignoreNS = "ignore-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -30,8 +29,10 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 		_ = utils.DeleteSecret(ctx, kubeClient, ignoreNS, secretName)
 	})
 
-	Context("with ignoreSecrets=true flag", func() {
-		BeforeEach(func() {
+	Context("with ignoreSecrets=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			ignoreNS = "ignore-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, ignoreNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -44,7 +45,7 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, ignoreNS)
 		})
@@ -110,8 +111,10 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 		})
 	})
 
-	Context("with ignoreConfigMaps=true flag", func() {
-		BeforeEach(func() {
+	Context("with ignoreConfigMaps=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			ignoreNS = "ignore-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, ignoreNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -124,7 +127,7 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, ignoreNS)
 		})

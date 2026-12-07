@@ -18,7 +18,6 @@ var _ = Describe("Watch Globally Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		otherNS = "other-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -29,8 +28,10 @@ var _ = Describe("Watch Globally Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, otherNS, configMapName)
 	})
 
-	Context("with watchGlobally=false flag", func() {
-		BeforeEach(func() {
+	Context("with watchGlobally=false flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: installed once for its specs.
+			otherNS = "other-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, otherNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -43,7 +44,7 @@ var _ = Describe("Watch Globally Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, otherNS)
 		})

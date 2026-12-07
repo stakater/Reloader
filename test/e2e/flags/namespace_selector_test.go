@@ -19,8 +19,6 @@ var _ = Describe("Namespace Selector Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		matchingNS = "match-" + utils.RandName("ns")
-		nonMatchingNS = "nomatch-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -31,8 +29,11 @@ var _ = Describe("Namespace Selector Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, nonMatchingNS, configMapName)
 	})
 
-	Context("with namespaceSelector flag", func() {
-		BeforeEach(func() {
+	Context("with namespaceSelector flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			matchingNS = "match-" + utils.RandName("ns")
+			nonMatchingNS = "nomatch-" + utils.RandName("ns")
 			err := utils.CreateNamespaceWithLabels(ctx, kubeClient, matchingNS, map[string]string{"env": "test"})
 			Expect(err).NotTo(HaveOccurred())
 
@@ -48,7 +49,7 @@ var _ = Describe("Namespace Selector Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, matchingNS)
 			_ = utils.DeleteNamespace(ctx, kubeClient, nonMatchingNS)

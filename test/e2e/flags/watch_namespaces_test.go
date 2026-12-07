@@ -9,7 +9,7 @@ import (
 	"github.com/stakater/Reloader/test/e2e/utils"
 )
 
-var _ = Describe("Watch Namespaces (scoped mode) Flag Tests", Serial, func() {
+var _ = Describe("Watch Namespaces (scoped mode) Flag Tests", Serial, Ordered, ContinueOnFailure, func() {
 	var (
 		deploymentName string
 		configMapName  string
@@ -21,9 +21,13 @@ var _ = Describe("Watch Namespaces (scoped mode) Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
+		adapter = utils.NewDeploymentAdapter(kubeClient)
+	})
+
+	// One Reloader for this Describe's specs.
+	BeforeAll(func() {
 		watchedNS = "watched-" + utils.RandName("ns")
 		unwatchedNS = "unwatched-" + utils.RandName("ns")
-		adapter = utils.NewDeploymentAdapter(kubeClient)
 
 		// The watched namespace must exist before install: in scoped mode the
 		// chart creates a Role/RoleBinding in it.
@@ -44,6 +48,9 @@ var _ = Describe("Watch Namespaces (scoped mode) Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, watchedNS, configMapName)
 		_ = utils.DeleteDeployment(ctx, kubeClient, unwatchedNS, deploymentName)
 		_ = utils.DeleteConfigMap(ctx, kubeClient, unwatchedNS, configMapName)
+	})
+
+	AfterAll(func() {
 		_ = undeployReloader()
 		_ = utils.DeleteNamespace(ctx, kubeClient, watchedNS)
 		_ = utils.DeleteNamespace(ctx, kubeClient, unwatchedNS)

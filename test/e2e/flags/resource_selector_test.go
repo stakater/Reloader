@@ -20,7 +20,6 @@ var _ = Describe("Resource Label Selector Flag Tests", Serial, func() {
 		deploymentName = utils.RandName("deploy")
 		matchingCM = utils.RandName("match-cm")
 		nonMatchingCM = utils.RandName("nomatch-cm")
-		resourceNS = "resource-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -30,8 +29,10 @@ var _ = Describe("Resource Label Selector Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, resourceNS, nonMatchingCM)
 	})
 
-	Context("with resourceLabelSelector flag", func() {
-		BeforeEach(func() {
+	Context("with resourceLabelSelector flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			resourceNS = "resource-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, resourceNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -44,7 +45,7 @@ var _ = Describe("Resource Label Selector Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, resourceNS)
 		})
