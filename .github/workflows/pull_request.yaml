@@ -16,6 +16,6 @@ jobs:
   standard:
     permissions:
       contents: read
-    uses: stakater/actions/.github/workflows/go-service-pr.yaml@f4b428820d7f42fdc73e9e8b2f97c22c11b14a59 # main, before v0.5.0
+    uses: stakater/actions/.github/workflows/go-service-pr.yaml@058bc7fa76916224512d2626e8a9cecb929e1348 # v0.5.0
     with:
       platforms: linux/amd64,linux/arm,linux/arm64
