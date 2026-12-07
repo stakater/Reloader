@@ -132,3 +132,35 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].args
           content: "--namespaces=reloader-ns"
+
+  # A namespace selector only applies when watching globally. In scoped mode the chart used
+  # to drop it without a word, so the user got no filtering at all.
+  - it: fails to render when namespaceSelector is set in single-namespace mode
+    set:
+      reloader:
+        watchGlobally: false
+        namespaceSelector: "env=test"
+    asserts:
+      - failedTemplate:
+          errorMessage: "reloader.namespaceSelector is set but reloader.watchGlobally is false; a namespace selector only applies when watching globally. Set reloader.watchGlobally=true, or list the namespaces to watch in reloader.namespaces instead."
+
+  - it: fails to render when namespaceSelector is set with scoped namespaces
+    set:
+      reloader:
+        watchGlobally: false
+        namespaces:
+          - team-a
+        namespaceSelector: "env=test"
+    asserts:
+      - failedTemplate:
+          errorMessage: "reloader.namespaceSelector is set but reloader.watchGlobally is false; a namespace selector only applies when watching globally. Set reloader.watchGlobally=true, or list the namespaces to watch in reloader.namespaces instead."
+
+  - it: passes the namespace selector when watching globally
+    set:
+      reloader:
+        watchGlobally: true
+        namespaceSelector: "env=test"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--namespace-selector=env=test"
