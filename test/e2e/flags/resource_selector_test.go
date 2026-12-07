@@ -1,8 +1,6 @@
 package flags
 
 import (
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -22,7 +20,6 @@ var _ = Describe("Resource Label Selector Flag Tests", Serial, func() {
 		deploymentName = utils.RandName("deploy")
 		matchingCM = utils.RandName("match-cm")
 		nonMatchingCM = utils.RandName("nomatch-cm")
-		resourceNS = "resource-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -32,8 +29,10 @@ var _ = Describe("Resource Label Selector Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, resourceNS, nonMatchingCM)
 	})
 
-	Context("with resourceLabelSelector flag", func() {
-		BeforeEach(func() {
+	Context("with resourceLabelSelector flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			resourceNS = "resource-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, resourceNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -46,7 +45,7 @@ var _ = Describe("Resource Label Selector Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, resourceNS)
 		})
@@ -102,19 +101,14 @@ var _ = Describe("Resource Label Selector Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the unlabeled ConfigMap")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, resourceNS, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control, triggerControl := utils.NewControlPair(ctx, kubeClient, resourceNS, utils.ControlConfigMap, map[string]string{"reload": "true"})
+			target := utils.MustReloadProbe(ctx, adapter, resourceNS, deploymentName)
 			err = utils.UpdateConfigMap(ctx, kubeClient, resourceNS, nonMatchingCM, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (unlabeled ConfigMap)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, resourceNS, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload when unlabeled ConfigMap changes")
+			triggerControl()
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 	})
 })

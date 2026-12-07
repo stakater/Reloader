@@ -1,8 +1,6 @@
 package flags
 
 import (
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -20,7 +18,6 @@ var _ = Describe("Reload On Delete Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		deleteNamespace = "delete-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -29,8 +26,10 @@ var _ = Describe("Reload On Delete Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, deleteNamespace, configMapName)
 	})
 
-	Context("with reloadOnDelete=true flag", func() {
-		BeforeEach(func() {
+	Context("with reloadOnDelete=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			deleteNamespace = "delete-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, deleteNamespace)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -43,7 +42,7 @@ var _ = Describe("Reload On Delete Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, deleteNamespace)
 		})
@@ -113,8 +112,10 @@ var _ = Describe("Reload On Delete Flag Tests", Serial, func() {
 		})
 	})
 
-	Context("with reloadOnDelete=false (default)", func() {
-		BeforeEach(func() {
+	Context("with reloadOnDelete=false (default)", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			deleteNamespace = "delete-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, deleteNamespace)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -125,7 +126,7 @@ var _ = Describe("Reload On Delete Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, deleteNamespace)
 		})
@@ -147,19 +148,14 @@ var _ = Describe("Reload On Delete Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Deleting the ConfigMap")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, deleteNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control, triggerControl := utils.NewControlPair(ctx, kubeClient, deleteNamespace, utils.ControlConfigMap, nil)
+			target := utils.MustReloadProbe(ctx, adapter, deleteNamespace, deploymentName)
 			err = utils.DeleteConfigMap(ctx, kubeClient, deleteNamespace, configMapName)
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (reloadOnDelete=false)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, deleteNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload on delete when reloadOnDelete=false")
+			triggerControl()
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 	})
 })

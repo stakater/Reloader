@@ -1,8 +1,6 @@
 package flags
 
 import (
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -20,7 +18,6 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		createNamespace = "create-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -29,8 +26,10 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, createNamespace, configMapName)
 	})
 
-	Context("with reloadOnCreate=true flag", func() {
-		BeforeEach(func() {
+	Context("with reloadOnCreate=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			createNamespace = "create-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, createNamespace)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -43,7 +42,7 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, createNamespace)
 		})
@@ -106,8 +105,10 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 		})
 	})
 
-	Context("with reloadOnCreate=false (default)", func() {
-		BeforeEach(func() {
+	Context("with reloadOnCreate=false (default)", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			createNamespace = "create-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, createNamespace)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -118,7 +119,7 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, createNamespace)
 		})
@@ -135,20 +136,15 @@ var _ = Describe("Reload On Create Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Creating the ConfigMap that the Deployment references")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, createNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control, triggerControl := utils.NewControlPair(ctx, kubeClient, createNamespace, utils.ControlConfigMap, nil)
+			target := utils.MustReloadProbe(ctx, adapter, createNamespace, deploymentName)
 			_, err = utils.CreateConfigMap(ctx, kubeClient, createNamespace, configMapName,
 				map[string]string{"key": "value"}, nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (reloadOnCreate=false)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, createNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload on create when reloadOnCreate=false")
+			triggerControl()
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 	})
 })

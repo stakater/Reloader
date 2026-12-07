@@ -17,7 +17,6 @@ import (
 const (
 	DefaultInterval      = 1 * time.Second  // Polling interval
 	ShortTimeout         = 5 * time.Second  // Quick checks
-	NegativeTestWait     = 3 * time.Second  // Wait before checking negative conditions
 	WorkloadReadyTimeout = 60 * time.Second // Workload readiness timeout (buffer for CI)
 	ReloadTimeout        = 15 * time.Second // Time for reload to trigger
 )

@@ -1,8 +1,6 @@
 package flags
 
 import (
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -21,8 +19,6 @@ var _ = Describe("Namespace Selector Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		matchingNS = "match-" + utils.RandName("ns")
-		nonMatchingNS = "nomatch-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -33,8 +29,11 @@ var _ = Describe("Namespace Selector Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, nonMatchingNS, configMapName)
 	})
 
-	Context("with namespaceSelector flag", func() {
-		BeforeEach(func() {
+	Context("with namespaceSelector flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			matchingNS = "match-" + utils.RandName("ns")
+			nonMatchingNS = "nomatch-" + utils.RandName("ns")
 			err := utils.CreateNamespaceWithLabels(ctx, kubeClient, matchingNS, map[string]string{"env": "test"})
 			Expect(err).NotTo(HaveOccurred())
 
@@ -50,7 +49,7 @@ var _ = Describe("Namespace Selector Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, matchingNS)
 			_ = utils.DeleteNamespace(ctx, kubeClient, nonMatchingNS)
@@ -106,19 +105,14 @@ var _ = Describe("Namespace Selector Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the ConfigMap")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, nonMatchingNS, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control, triggerControl := utils.NewControlPair(ctx, kubeClient, matchingNS, utils.ControlConfigMap, nil)
+			target := utils.MustReloadProbe(ctx, adapter, nonMatchingNS, deploymentName)
 			err = utils.UpdateConfigMap(ctx, kubeClient, nonMatchingNS, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (non-matching namespace)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, nonMatchingNS, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment in non-matching namespace should NOT be reloaded")
+			triggerControl()
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 	})
 })

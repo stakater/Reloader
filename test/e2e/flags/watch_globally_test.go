@@ -1,8 +1,6 @@
 package flags
 
 import (
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -20,7 +18,6 @@ var _ = Describe("Watch Globally Flag Tests", Serial, func() {
 	BeforeEach(func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
-		otherNS = "other-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -31,8 +28,10 @@ var _ = Describe("Watch Globally Flag Tests", Serial, func() {
 		_ = utils.DeleteConfigMap(ctx, kubeClient, otherNS, configMapName)
 	})
 
-	Context("with watchGlobally=false flag", func() {
-		BeforeEach(func() {
+	Context("with watchGlobally=false flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: installed once for its specs.
+			otherNS = "other-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, otherNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -45,7 +44,7 @@ var _ = Describe("Watch Globally Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, otherNS)
 		})
@@ -100,19 +99,14 @@ var _ = Describe("Watch Globally Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the ConfigMap in the other namespace")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, otherNS, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control, triggerControl := utils.NewControlPair(ctx, kubeClient, testNamespace, utils.ControlConfigMap, nil)
+			target := utils.MustReloadProbe(ctx, adapter, otherNS, deploymentName)
 			err = utils.UpdateConfigMap(ctx, kubeClient, otherNS, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (different namespace with watchGlobally=false)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, otherNS, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment in other namespace should NOT reload with watchGlobally=false")
+			triggerControl()
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 	})
 

@@ -1,8 +1,6 @@
 package flags
 
 import (
-	"time"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -22,7 +20,6 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 		deploymentName = utils.RandName("deploy")
 		configMapName = utils.RandName("cm")
 		secretName = utils.RandName("secret")
-		ignoreNS = "ignore-" + utils.RandName("ns")
 		adapter = utils.NewDeploymentAdapter(kubeClient)
 	})
 
@@ -32,8 +29,10 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 		_ = utils.DeleteSecret(ctx, kubeClient, ignoreNS, secretName)
 	})
 
-	Context("with ignoreSecrets=true flag", func() {
-		BeforeEach(func() {
+	Context("with ignoreSecrets=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			ignoreNS = "ignore-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, ignoreNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -46,7 +45,7 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, ignoreNS)
 		})
@@ -69,19 +68,14 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the Secret")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, ignoreNS, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control, triggerControl := utils.NewControlPair(ctx, kubeClient, ignoreNS, utils.ControlConfigMap, nil)
+			target := utils.MustReloadProbe(ctx, adapter, ignoreNS, deploymentName)
 			err = utils.UpdateSecretFromStrings(ctx, kubeClient, ignoreNS, secretName, map[string]string{"password": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (ignoreSecrets=true)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, ignoreNS, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload when ignoreSecrets=true")
+			triggerControl()
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 
 		It("should still reload when ConfigMap changes with ignoreSecrets=true", func() {
@@ -117,8 +111,10 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 		})
 	})
 
-	Context("with ignoreConfigMaps=true flag", func() {
-		BeforeEach(func() {
+	Context("with ignoreConfigMaps=true flag", Ordered, ContinueOnFailure, func() {
+		BeforeAll(func() {
+			// One Reloader per Context: its flags name these namespaces.
+			ignoreNS = "ignore-" + utils.RandName("ns")
 			err := utils.CreateNamespace(ctx, kubeClient, ignoreNS)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -131,7 +127,7 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		AfterEach(func() {
+		AfterAll(func() {
 			_ = undeployReloader()
 			_ = utils.DeleteNamespace(ctx, kubeClient, ignoreNS)
 		})
@@ -154,19 +150,14 @@ var _ = Describe("Ignore Resources Flag Tests", Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the ConfigMap")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, ignoreNS, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control, triggerControl := utils.NewControlPair(ctx, kubeClient, ignoreNS, utils.ControlSecret, nil)
+			target := utils.MustReloadProbe(ctx, adapter, ignoreNS, deploymentName)
 			err = utils.UpdateConfigMap(ctx, kubeClient, ignoreNS, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded (ignoreConfigMaps=true)")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(ctx, ignoreNS, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "Deployment should NOT reload when ignoreConfigMaps=true")
+			triggerControl()
+			utils.ExpectNotReloaded(ctx, target, control)
 		})
 
 		It("should still reload when Secret changes with ignoreConfigMaps=true", func() {
