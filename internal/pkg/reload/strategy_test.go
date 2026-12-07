@@ -152,6 +152,75 @@ func TestEnvVarStrategy_Apply(t *testing.T) {
 			t.Errorf("expected env var STAKATER_MY_SECRET_SECRET=abc123, got %+v", container.Env)
 		}
 	})
+
+	t.Run("empty hash removes env var and keeps the order of the others", func(t *testing.T) {
+		// Kubernetes expands $(VAR) only from variables listed earlier, so the
+		// remaining entries must keep their relative order.
+		container := &corev1.Container{
+			Name: "test-container",
+			Env: []corev1.EnvVar{
+				{Name: "STAKATER_MY_CONFIG_CONFIGMAP", Value: "abc123"},
+				{Name: "LOG_DIR", Value: "/var/log/app"},
+				{Name: "LOG_FILE", Value: "$(LOG_DIR)/app.log"},
+			},
+		}
+
+		input := StrategyInput{
+			ResourceName: "my-config",
+			ResourceType: matcher.ResourceTypeConfigMap,
+			Namespace:    "default",
+			Hash:         "",
+			Container:    container,
+		}
+
+		changed, err := strategy.Apply(input)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !changed {
+			t.Error("expected changed=true when the env var is removed")
+		}
+
+		want := []string{"LOG_DIR", "LOG_FILE"}
+		got := make([]string, 0, len(container.Env))
+		for _, env := range container.Env {
+			got = append(got, env.Name)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("expected env vars %v, got %v", want, got)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("expected env vars %v in this order, got %v", want, got)
+			}
+		}
+	})
+
+	t.Run("empty hash without the env var changes nothing", func(t *testing.T) {
+		container := &corev1.Container{
+			Name: "test-container",
+			Env:  []corev1.EnvVar{{Name: "OTHER", Value: "value"}},
+		}
+
+		input := StrategyInput{
+			ResourceName: "my-config",
+			ResourceType: matcher.ResourceTypeConfigMap,
+			Namespace:    "default",
+			Hash:         "",
+			Container:    container,
+		}
+
+		changed, err := strategy.Apply(input)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if changed {
+			t.Error("expected changed=false when there is no env var to remove")
+		}
+		if len(container.Env) != 1 || container.Env[0].Name != "OTHER" {
+			t.Errorf("expected env to be untouched, got %+v", container.Env)
+		}
+	})
 }
 
 func TestEnvVarStrategy_EnvVarName(t *testing.T) {
