@@ -1,0 +1,80 @@
+name: E2E mutation check
+
+# Runs the e2e suite against a Reloader that is installed and healthy but never reloads
+# (E2E_MUTANT=noop). Every test must fail in its own It: a test that still passes cannot
+# catch a broken Reloader. See docs/adr/0001-e2e-test-strategy.md (mutation check).
+# It is slow (every test waits out its timeout), so it runs nightly and on PRs that change
+# the e2e suite, not on every PR.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  pull_request:
+    branches:
+      - master
+      - 'v**'
+    paths:
+      - 'test/e2e/**'
+      - '.github/workflows/e2e-mutation.yaml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: e2e-mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    name: E2E mutation check (noop Reloader)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install helm
+        uses: stakater/actions/setup-helm@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v3.20.2
+
+      - name: Install kubectl
+        uses: stakater/actions/setup-kubectl@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v1.37.3
+
+      - name: Install kind
+        uses: stakater/actions/setup-kind@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v0.33.0
+
+      - name: Build chart dependencies
+        run: helm dependency build deployments/kubernetes/chart/reloader
+
+      - name: Create kind cluster with Argo Rollouts, CSI and Vault
+        run: KIND_CLUSTER=kind make e2e-setup
+
+      - name: Build and load the Reloader image
+        run: |
+          docker build -t ghcr.io/stakater/reloader:test -f Dockerfile .
+          kind load docker-image ghcr.io/stakater/reloader:test --name kind
+
+      - name: Run the suite against the noop mutant
+        run: make e2e-mutation KIND_CLUSTER=kind
+
+      - name: Upload the mutation report
+        if: ${{ !cancelled() }}
+        uses: stakater/actions/upload-artifact@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          name: e2e-mutation-report
+          path: test/e2e/reports/mutation.json
+          if-no-files-found: warn
+          retention-days: 14

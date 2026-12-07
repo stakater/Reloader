@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -166,6 +167,52 @@ func TestReloaderPodSelector(t *testing.T) {
 			result := ReloaderPodSelector(tt.releaseName)
 			if result != tt.expected {
 				t.Errorf("ReloaderPodSelector(%q) = %q, want %q", tt.releaseName, result, tt.expected)
+			}
+		})
+	}
+}
+
+func TestHelmSetArgs(t *testing.T) {
+	tests := []struct {
+		name    string
+		values  map[string]string
+		mutant  string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name:   "no mutant: values in a stable order",
+			values: map[string]string{"b": "2", "a": "1"},
+			want:   []string{"--set", "a=1", "--set", "b=2"},
+		},
+		{
+			name:   "noop mutant: never-matching selectors come last and override the suite's",
+			values: map[string]string{"reloader.namespaceSelector": "env=test", "a": "1"},
+			mutant: MutantNoop,
+			want: []string{
+				"--set", "a=1",
+				"--set", "reloader.namespaceSelector=env=test",
+				"--set", "reloader.namespaceSelector=" + mutantNeverLabel,
+				"--set", "reloader.resourceLabelSelector=" + mutantNeverLabel,
+			},
+		},
+		{
+			name:    "unknown mutant is an error, not an unmutated run",
+			mutant:  "nope",
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := helmSetArgs(tt.values, tt.mutant)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
+			}
+			if strings.Join(got, " ") != strings.Join(tt.want, " ") {
+				t.Errorf("got  %q\nwant %q", got, tt.want)
 			}
 		})
 	}

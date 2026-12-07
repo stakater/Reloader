@@ -31,3 +31,4 @@ test/loadtest/loadtest
 # Temporary NFS files
 .nfs*
 *.test
+test/e2e/reports/
