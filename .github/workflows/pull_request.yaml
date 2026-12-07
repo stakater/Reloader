@@ -82,16 +82,14 @@ jobs:
     name: Unit Tests
     steps:
     - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         ref: ${{github.event.pull_request.head.sha}}
 
     - name: Set up Go
-      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+      uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         go-version-file: 'go.mod'
-        check-latest: true
-        cache: false
 
     - name: Run unit tests
       run: make test
@@ -114,21 +112,19 @@ jobs:
           ginkgo-args: --skip-package=test/e2e/flags,test/e2e/core ./test/e2e/...
     steps:
     - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         ref: ${{github.event.pull_request.head.sha}}
 
     - name: Set up Helm
-      uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5
+      uses: stakater/actions/setup-helm@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         version: v3.20.2
 
     - name: Set up Go
-      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+      uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         go-version-file: 'go.mod'
-        check-latest: true
-        cache: false
 
     - name: Install kubectl
       uses: stakater/actions/setup-kubectl@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
@@ -155,17 +151,15 @@ jobs:
     name: Load Tests
     steps:
     - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         ref: ${{github.event.pull_request.head.sha}}
         fetch-depth: 0
 
     - name: Set up Go
-      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+      uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         go-version-file: 'go.mod'
-        check-latest: true
-        cache: false
 
     - name: Install kubectl
       run: |
@@ -202,7 +196,7 @@ jobs:
     name: Build
     steps:
     - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         ref: ${{github.event.pull_request.head.sha}}
         fetch-depth: 0
