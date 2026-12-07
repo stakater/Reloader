@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -41,10 +40,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 		// ConfigMap reload tests for standard workloads
 		DescribeTable("should reload when ConfigMap changes", func(workloadType utils.WorkloadType) {
-			adapter := registry.Get(workloadType)
-			if adapter == nil {
-				Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-			}
+			adapter := registry.Require(workloadType)
 
 			By("Creating a ConfigMap")
 			_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -87,10 +83,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 		// Secret reload tests for standard workloads
 		DescribeTable("should reload when Secret changes", func(workloadType utils.WorkloadType) {
-			adapter := registry.Get(workloadType)
-			if adapter == nil {
-				Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-			}
+			adapter := registry.Require(workloadType)
 
 			By("Creating a Secret")
 			_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -134,10 +127,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		// Auto=true annotation tests
 		DescribeTable("should reload with auto=true annotation when ConfigMap changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -181,10 +171,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		// Negative tests: label-only changes should NOT trigger reload
 		DescribeTable("should NOT reload when only ConfigMap labels change (no data change)",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -228,10 +215,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 		DescribeTable("should NOT reload when only Secret labels change (no data change)",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a Secret")
 				_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -392,10 +376,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 		// Volume mount tests
 		DescribeTable("should reload when volume-mounted ConfigMap changes", func(workloadType utils.WorkloadType) {
-			adapter := registry.Get(workloadType)
-			if adapter == nil {
-				Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-			}
+			adapter := registry.Require(workloadType)
 
 			By("Creating a ConfigMap")
 			_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -437,10 +418,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		)
 
 		DescribeTable("should reload when volume-mounted Secret changes", func(workloadType utils.WorkloadType) {
-			adapter := registry.Get(workloadType)
-			if adapter == nil {
-				Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-			}
+			adapter := registry.Require(workloadType)
 
 			By("Creating a Secret")
 			_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -483,10 +461,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 		// Test for workloads without Reloader annotation
 		DescribeTable("should NOT reload without Reloader annotation", func(workloadType utils.WorkloadType) {
-			adapter := registry.Get(workloadType)
-			if adapter == nil {
-				Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-			}
+			adapter := registry.Require(workloadType)
 
 			By("Creating a ConfigMap")
 			_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -535,10 +510,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		Context("Edge Cases", func() {
 			DescribeTable("should reload with multiple ConfigMaps when any one changes",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					configMapName2 := utils.RandName("cm2")
 					DeferCleanup(func() { _ = utils.DeleteConfigMap(ctx, kubeClient, testNamespace, configMapName2) })
@@ -590,10 +562,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should reload with multiple Secrets when any one changes",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					secretName2 := utils.RandName("secret2")
 					DeferCleanup(func() { _ = utils.DeleteSecret(ctx, kubeClient, testNamespace, secretName2) })
@@ -644,10 +613,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should reload multiple times for sequential ConfigMap updates",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a ConfigMap")
 					_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -707,10 +673,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should reload when either ConfigMap or Secret changes",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a ConfigMap and Secret")
 					_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -762,10 +725,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should NOT reload with auto=false annotation",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a ConfigMap")
 					_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -817,10 +777,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		Context("Pod Template Annotations", func() {
 			DescribeTable("should reload when ConfigMap annotation is on pod template only",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a ConfigMap")
 					_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -863,10 +820,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should reload when Secret annotation is on pod template only",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a Secret")
 					_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -909,10 +863,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should reload when auto=true annotation is on pod template only",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a ConfigMap")
 					_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -955,10 +906,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should reload when annotations are on both workload and pod template",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a ConfigMap")
 					_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -1002,10 +950,7 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 			DescribeTable("should NOT reload when pod template has ConfigMap annotation but Secret is updated",
 				func(workloadType utils.WorkloadType) {
-					adapter := registry.Get(workloadType)
-					if adapter == nil {
-						Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-					}
+					adapter := registry.Require(workloadType)
 
 					By("Creating a ConfigMap and Secret")
 					_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -1060,38 +1005,25 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		// Redeploy Reloader with envvars strategy for this context
 		BeforeAll(func() {
 			By("Redeploying Reloader with envvars strategy")
-			deployValues := map[string]string{
+			argo := utils.IsArgoRolloutsInstalled(ctx, testEnv.RolloutsClient)
+			err := testEnv.DeployAndWait(coreDeployValues(argo, map[string]string{
 				"reloader.reloadStrategy": "env-vars",
-			}
-			// Preserve Argo support if available
-			if utils.IsArgoRolloutsInstalled(ctx, testEnv.RolloutsClient) {
-				deployValues["reloader.isArgoRollouts"] = "true"
-			}
-			err := testEnv.DeployAndWait(deployValues)
+			}))
 			Expect(err).NotTo(HaveOccurred(), "Failed to redeploy Reloader with envvars strategy")
 		})
 
 		AfterAll(func() {
-			By("Restoring Reloader to annotations strategy")
-			deployValues := map[string]string{
-				"reloader.reloadStrategy": "annotations",
-			}
-			// Preserve Argo support if available
-			if utils.IsArgoRolloutsInstalled(ctx, testEnv.RolloutsClient) {
-				deployValues["reloader.isArgoRollouts"] = "true"
-			}
-			err := testEnv.DeployAndWait(deployValues)
+			By("Restoring Reloader to the suite's configuration")
+			argo := utils.IsArgoRolloutsInstalled(ctx, testEnv.RolloutsClient)
+			err := testEnv.DeployAndWait(coreDeployValues(argo, nil))
 			Expect(err).NotTo(HaveOccurred(), "Failed to restore Reloader to annotations strategy")
 		})
 
 		DescribeTable("should add STAKATER_ env var when ConfigMap changes", func(workloadType utils.WorkloadType) {
-			adapter := registry.Get(workloadType)
-			if adapter == nil {
-				Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-			}
+			adapter := registry.Require(workloadType)
 
 			if !adapter.SupportsEnvVarStrategy() {
-				Skip("Workload type does not support env var strategy")
+				Fail(string(workloadType) + " does not support the env-vars strategy: remove its Entry from this table")
 			}
 
 			By("Creating a ConfigMap")
@@ -1129,13 +1061,10 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		)
 
 		DescribeTable("should add STAKATER_ env var when Secret changes", func(workloadType utils.WorkloadType) {
-			adapter := registry.Get(workloadType)
-			if adapter == nil {
-				Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-			}
+			adapter := registry.Require(workloadType)
 
 			if !adapter.SupportsEnvVarStrategy() {
-				Skip("Workload type does not support env var strategy")
+				Fail(string(workloadType) + " does not support the env-vars strategy: remove its Entry from this table")
 			}
 
 			By("Creating a Secret")
@@ -1175,13 +1104,10 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 		// Negative tests for env var strategy
 		DescribeTable("should NOT add STAKATER_ env var when only ConfigMap labels change",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				if !adapter.SupportsEnvVarStrategy() {
-					Skip("Workload type does not support env var strategy")
+					Fail(string(workloadType) + " does not support the env-vars strategy: remove its Entry from this table")
 				}
 
 				By("Creating a ConfigMap")
@@ -1219,13 +1145,10 @@ var _ = Describe("Workload Reload Tests", Serial, func() {
 
 		DescribeTable("should NOT add STAKATER_ env var when only Secret labels change",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				if !adapter.SupportsEnvVarStrategy() {
-					Skip("Workload type does not support env var strategy")
+					Fail(string(workloadType) + " does not support the env-vars strategy: remove its Entry from this table")
 				}
 
 				By("Creating a Secret")

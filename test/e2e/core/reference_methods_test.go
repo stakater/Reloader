@@ -1,8 +1,6 @@
 package core
 
 import (
-	"fmt"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -33,10 +31,7 @@ var _ = Describe("Reference Method Tests", func() {
 	Context("valueFrom.configMapKeyRef", func() {
 		DescribeTable("should reload when ConfigMap referenced via valueFrom.configMapKeyRef changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -86,10 +81,7 @@ var _ = Describe("Reference Method Tests", func() {
 	Context("valueFrom.secretKeyRef", func() {
 		DescribeTable("should reload when Secret referenced via valueFrom.secretKeyRef changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a Secret")
 				_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -139,10 +131,7 @@ var _ = Describe("Reference Method Tests", func() {
 	Context("Projected Volumes", func() {
 		DescribeTable("should reload when ConfigMap in projected volume changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -185,10 +174,7 @@ var _ = Describe("Reference Method Tests", func() {
 
 		DescribeTable("should reload when Secret in projected volume changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a Secret")
 				_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -231,10 +217,7 @@ var _ = Describe("Reference Method Tests", func() {
 
 		DescribeTable("should reload when ConfigMap changes in mixed projected volume",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap and Secret")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -285,10 +268,7 @@ var _ = Describe("Reference Method Tests", func() {
 
 		DescribeTable("should reload when Secret changes in mixed projected volume",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap and Secret")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -344,10 +324,7 @@ var _ = Describe("Reference Method Tests", func() {
 	Context("Init Container with envFrom", func() {
 		DescribeTable("should reload when ConfigMap referenced by init container changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -390,10 +367,7 @@ var _ = Describe("Reference Method Tests", func() {
 
 		DescribeTable("should reload when Secret referenced by init container changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a Secret")
 				_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -438,10 +412,7 @@ var _ = Describe("Reference Method Tests", func() {
 	Context("Init Container with Volume Mount", func() {
 		DescribeTable("should reload when ConfigMap volume mounted in init container changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,
@@ -484,10 +455,7 @@ var _ = Describe("Reference Method Tests", func() {
 
 		DescribeTable("should reload when Secret volume mounted in init container changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a Secret")
 				_, err := utils.CreateSecretFromStrings(ctx, kubeClient, testNamespace, secretName,
@@ -535,10 +503,7 @@ var _ = Describe("Reference Method Tests", func() {
 	Context("Auto Annotation with valueFrom", func() {
 		DescribeTable("should reload with auto=true when ConfigMap referenced via valueFrom changes",
 			func(workloadType utils.WorkloadType) {
-				adapter := registry.Get(workloadType)
-				if adapter == nil {
-					Skip(fmt.Sprintf("%s adapter not available (CRD not installed)", workloadType))
-				}
+				adapter := registry.Require(workloadType)
 
 				By("Creating a ConfigMap")
 				_, err := utils.CreateConfigMap(ctx, kubeClient, testNamespace, configMapName,

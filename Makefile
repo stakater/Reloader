@@ -183,6 +183,9 @@ SKIP_BUILD ?= false
 GINKGO_PROCS ?= 1
 # Packages and filters passed to Ginkgo. Override to run a subset, e.g. E2E_GINKGO_ARGS=./test/e2e/core/...
 E2E_GINKGO_ARGS ?= ./test/e2e/...
+# Specs that need a dependency the cluster lacks fail instead of skipping. Exclude a dependency
+# explicitly by label: kind has no OpenShift API, so openshift specs are excluded by default.
+E2E_LABEL_FILTER ?= !openshift
 
 .PHONY: e2e-setup
 e2e-setup: ## One-time setup: create Kind cluster and install dependencies (Argo, CSI, Vault)
@@ -208,7 +211,7 @@ endif
 endif
 	# The suites install the chart, which needs its dependency in charts/.
 	helm dependency build deployments/kubernetes/chart/reloader
-	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) $(E2E_GINKGO_ARGS)
+	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) --label-filter='$(E2E_LABEL_FILTER)' $(E2E_GINKGO_ARGS)
 
 .PHONY: e2e-cleanup
 e2e-cleanup: ## Cleanup: remove test resources and delete Kind cluster
