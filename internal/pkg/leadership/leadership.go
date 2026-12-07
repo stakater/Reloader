@@ -7,13 +7,13 @@ import (
 
 	"github.com/sirupsen/logrus"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	coordinationv1 "k8s.io/client-go/kubernetes/typed/coordination/v1"
 	"k8s.io/client-go/tools/leaderelection"
 	"k8s.io/client-go/tools/leaderelection/resourcelock"
 
 	"github.com/stakater/Reloader/internal/pkg/controller"
-	"github.com/stakater/Reloader/internal/pkg/handler"
 	"github.com/stakater/Reloader/internal/pkg/options"
+
+	coordinationv1 "k8s.io/client-go/kubernetes/typed/coordination/v1"
 )
 
 var (
@@ -38,9 +38,7 @@ func GetNewLock(client coordinationv1.CoordinationV1Interface, lockName, podname
 // RunLeaderElection runs leadership election in a background goroutine and
 // returns a channel that is closed once the goroutine has fully exited
 // (i.e., OnStoppedLeading has run and all controller goroutines have returned).
-// Any optional onStarted callbacks are launched when leadership is acquired with
-// a context that is cancelled upon losing leadership.
-func RunLeaderElection(lock *resourcelock.LeaseLock, ctx context.Context, cancel context.CancelFunc, id string, controllers []*controller.Controller, onStarted ...func(context.Context)) <-chan struct{} {
+func RunLeaderElection(lock *resourcelock.LeaseLock, ctx context.Context, cancel context.CancelFunc, id string, controllers []*controller.Controller) <-chan struct{} {
 	stopped := make(chan struct{})
 
 	go func() {
@@ -51,16 +49,9 @@ func RunLeaderElection(lock *resourcelock.LeaseLock, ctx context.Context, cancel
 			stopChannels = append(stopChannels, make(chan struct{}))
 		}
 
-		leadCtx, leadCancel := context.WithCancel(ctx)
-		defer leadCancel()
-
-		// controllerWg tracks controller.Run and onStarted goroutines; wgMu and
-		// stoppedLead prevent OnStartedLeading from calling Add after Wait starts.
-		var (
-			controllerWg sync.WaitGroup
-			wgMu         sync.Mutex
-			stoppedLead  bool
-		)
+		// controllerWg tracks the controller.Run goroutines so that
+		// OnStoppedLeading can wait for them to fully exit before returning.
+		var controllerWg sync.WaitGroup
 
 		leaderelection.RunOrDie(ctx, leaderelection.LeaderElectionConfig{
 			Lock:            lock,
@@ -74,11 +65,6 @@ func RunLeaderElection(lock *resourcelock.LeaseLock, ctx context.Context, cancel
 					healthy = true
 					m.Unlock()
 					logrus.Info("became leader, starting controllers")
-					wgMu.Lock()
-					if stoppedLead {
-						wgMu.Unlock()
-						return
-					}
 					for i, ctrl := range controllers {
 						controllerWg.Add(1)
 						go func(ctrl *controller.Controller, stopCh chan struct{}) {
@@ -86,24 +72,14 @@ func RunLeaderElection(lock *resourcelock.LeaseLock, ctx context.Context, cancel
 							ctrl.Run(1, stopCh)
 						}(ctrl, stopChannels[i])
 					}
-					for _, fn := range onStarted {
-						if fn == nil {
-							continue
-						}
-						controllerWg.Add(1)
-						go func(fn func(context.Context)) {
-							defer controllerWg.Done()
-							fn(leadCtx)
-						}(fn)
-					}
-					wgMu.Unlock()
+					controllerWg.Add(1)
+					go func() {
+						defer controllerWg.Done()
+						controller.RecoverPausedDeployments(c, controllers)
+					}()
 				},
 				OnStoppedLeading: func() {
 					logrus.Info("no longer leader, shutting down")
-					wgMu.Lock()
-					stoppedLead = true
-					wgMu.Unlock()
-					leadCancel()
 					stopControllers(stopChannels)
 					// Wait for all controller.Run goroutines to fully exit.
 					// controller.Run blocks until its informer and workers exit,
@@ -112,7 +88,6 @@ func RunLeaderElection(lock *resourcelock.LeaseLock, ctx context.Context, cancel
 					logrus.Info("waiting for all controller goroutines to exit")
 					controllerWg.Wait()
 					logrus.Info("all controller goroutines exited")
-					handler.StopResumeTimers()
 					cancel()
 					m.Lock()
 					defer m.Unlock()

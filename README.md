@@ -250,6 +250,7 @@ This feature allows you to pause rollouts for a deployment for a specified durat
 1. Add the `deployment.reloader.stakater.com/pause-period` annotation to your Deployment, specifying the pause duration (e.g., `"5m"` for five minutes).
 1. When a watched ConfigMap or Secret changes, Reloader will still trigger a reload event, but if the deployment is paused, the rollout will have no effect until the pause period has elapsed.
 1. This avoids repeated restarts if multiple resources are updated close together.
+1. On startup (and when acquiring leadership in HA mode), Reloader scans watched namespaces for Deployments left paused by Reloader and recreates their resume timers or resumes them if the pause period has elapsed. If a Deployment paused by Reloader has a missing or invalid `pause-period` annotation during recovery, Reloader resumes it immediately so it does not remain paused indefinitely.
 
 #### Use when
 

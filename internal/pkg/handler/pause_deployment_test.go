@@ -12,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -689,7 +688,7 @@ func TestRecoverPausedDeployments(t *testing.T) {
 			newTestDeployment("default", "invalid-period", true, now, "not-a-duration"),
 			newTestDeployment("default", "invalid-timestamp", true, "bad-time", "5m"),
 		)
-		assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil, ""))
+		assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil))
 
 		gotExpired := assertDeploymentPaused(t, fakeClient, "default", "expired", false)
 		assert.NotContains(t, gotExpired.Annotations, options.PauseDeploymentTimeAnnotation)
@@ -709,7 +708,7 @@ func TestRecoverPausedDeployments(t *testing.T) {
 		dep := newTestDeployment("default", "unexpired", true, pausedAt.Format(time.RFC3339), (time.Since(pausedAt) + 450*time.Millisecond).Round(time.Millisecond).String())
 		_, err := fakeClient.AppsV1().Deployments("default").Create(context.TODO(), dep, metav1.CreateOptions{})
 		assert.NoError(t, err)
-		assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil, ""))
+		assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil))
 		assert.True(t, hasResumeTimer(getTimerKey("default", dep.Name)))
 		assertDeploymentPaused(t, fakeClient, "default", dep.Name, true)
 		assert.Eventually(t, func() bool {
@@ -720,13 +719,13 @@ func TestRecoverPausedDeployments(t *testing.T) {
 
 	t.Run("keeps existing active timer untouched", func(t *testing.T) {
 		resetActiveTimers(t)
-		dep := newExpiredPausedDeployment()
+		dep := newTestDeployment("default", "unexpired", true, time.Now().Format(time.RFC3339), "10m")
 		fakeClient := testclient.NewClientset(dep)
 		timerKey, existingTimer := getTimerKey("default", dep.Name), time.NewTimer(time.Hour)
 		activeTimersMu.Lock()
 		activeTimers[timerKey] = existingTimer
 		activeTimersMu.Unlock()
-		assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil, ""))
+		assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil))
 		activeTimersMu.Lock()
 		gotTimer := activeTimers[timerKey]
 		activeTimersMu.Unlock()
@@ -735,41 +734,68 @@ func TestRecoverPausedDeployments(t *testing.T) {
 	})
 }
 
+func TestResumeDeploymentSkipsWhenRepaused(t *testing.T) {
+	resetActiveTimers(t)
+	// Recovery holds a stale expired snapshot while a newer reload has re-paused the Deployment.
+	stale := newExpiredPausedDeployment()
+	repaused := newTestDeployment("default", stale.Name, true, time.Now().Format(time.RFC3339), "10m")
+	fakeClient := testclient.NewClientset(repaused)
+
+	ResumeDeployment(stale, "default", kube.Clients{KubernetesClient: fakeClient})
+
+	assertDeploymentPaused(t, fakeClient, "default", stale.Name, true)
+	assert.True(t, hasResumeTimer(getTimerKey("default", stale.Name)), "A resume timer should be scheduled for the remaining pause period")
+}
+
 func TestRecoverPausedDeploymentsRespectsNamespaceScope(t *testing.T) {
 	expiredAt := time.Now().Add(-6 * time.Minute).Format(time.RFC3339)
 	newPaused := func(ns, name string) *appsv1.Deployment { return newTestDeployment(ns, name, true, expiredAt, "5m") }
-	newNS := func(name, env string) *corev1.Namespace {
-		return &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"env": env}}}
-	}
 	for _, tc := range []struct {
-		name, selector string
-		watch, ignored []string
-		objects        []runtime.Object
-		wantPaused     map[[2]string]bool
+		name        string
+		watch       []string
+		shouldWatch func(string) bool
+		skipListNS  string
+		objects     []runtime.Object
+		wantPaused  map[[2]string]bool
 	}{
-		{"ignored namespaces without listing namespaces", "", []string{metav1.NamespaceAll}, []string{"kube-system"},
-			[]runtime.Object{newPaused("app", "watched"), newPaused("kube-system", "ignored")},
-			map[[2]string]bool{{"app", "watched"}: false, {"kube-system", "ignored"}: true}},
-		{"namespace label selector and ignored namespaces", "env=prod", []string{metav1.NamespaceAll}, []string{"prod-ignored"},
-			[]runtime.Object{newNS("prod", "prod"), newNS("prod-ignored", "prod"), newNS("dev", "dev"), newPaused("prod", "d1"), newPaused("prod-ignored", "d2"), newPaused("dev", "d3")},
-			map[[2]string]bool{{"prod", "d1"}: false, {"prod-ignored", "d2"}: true, {"dev", "d3"}: true}},
-		{"scoped namespaces mode only lists watched namespaces", "", []string{"team-a", "team-b"}, nil,
-			[]runtime.Object{newPaused("team-a", "da"), newPaused("team-b", "db"), newPaused("other", "do")},
-			map[[2]string]bool{{"team-a", "da"}: false, {"team-b", "db"}: false, {"other", "do"}: true}},
+		{
+			name:        "filters ignored namespaces in global mode",
+			watch:       []string{metav1.NamespaceAll},
+			shouldWatch: func(ns string) bool { return ns != "kube-system" },
+			objects:     []runtime.Object{newPaused("app", "watched"), newPaused("kube-system", "ignored")},
+			wantPaused:  map[[2]string]bool{{"app", "watched"}: false, {"kube-system", "ignored"}: true},
+		},
+		{
+			name:        "skips list call for excluded namespace",
+			watch:       []string{"team-a", "ignored-ns"},
+			shouldWatch: func(ns string) bool { return ns != "ignored-ns" },
+			skipListNS:  "ignored-ns",
+			objects:     []runtime.Object{newPaused("team-a", "da"), newPaused("ignored-ns", "di")},
+			wantPaused:  map[[2]string]bool{{"team-a", "da"}: false, {"ignored-ns", "di"}: true},
+		},
+		{
+			name:       "scoped namespaces mode only lists watched namespaces",
+			watch:      []string{"team-a", "team-b"},
+			objects:    []runtime.Object{newPaused("team-a", "da"), newPaused("team-b", "db"), newPaused("other", "do")},
+			wantPaused: map[[2]string]bool{{"team-a", "da"}: false, {"team-b", "db"}: false, {"other", "do"}: true},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resetActiveTimers(t)
 			fakeClient := testclient.NewClientset(tc.objects...)
 			fakeClient.PrependReactor("list", "*", func(a clienttesting.Action) (bool, runtime.Object, error) {
-				if a.GetResource().Resource == "namespaces" && tc.selector == "" {
-					t.Fatal("Namespaces().List must not be called when namespaceLabelSelector is empty")
+				if a.GetResource().Resource == "namespaces" {
+					t.Fatal("Namespaces().List must not be called by handler recovery")
+				}
+				if a.GetResource().Resource == "deployments" && tc.skipListNS != "" && a.GetNamespace() == tc.skipListNS {
+					t.Fatalf("Deployments(%q).List must not be called for excluded namespace", tc.skipListNS)
 				}
 				if a.GetResource().Resource == "deployments" && a.GetNamespace() == metav1.NamespaceAll && tc.watch[0] != metav1.NamespaceAll {
 					t.Fatal("Deployments(NamespaceAll).List must not be called in scoped mode")
 				}
 				return false, nil, nil
 			})
-			assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, tc.watch, tc.ignored, tc.selector))
+			assert.NoError(t, RecoverPausedDeployments(context.Background(), kube.Clients{KubernetesClient: fakeClient}, tc.watch, tc.shouldWatch))
 			for key, want := range tc.wantPaused {
 				assertDeploymentPaused(t, fakeClient, key[0], key[1], want)
 			}
@@ -808,22 +834,9 @@ func TestRecoverPausedDeploymentsWithRetry(t *testing.T) {
 				}
 				return false, nil, nil
 			})
-			RecoverPausedDeploymentsWithRetry(ctx, kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil, "")
+			RecoverPausedDeploymentsWithRetry(ctx, kube.Clients{KubernetesClient: fakeClient}, []string{metav1.NamespaceAll}, nil)
 			assert.Equal(t, tc.wantAttempts, attempts.Load())
 			assertDeploymentPaused(t, fakeClient, "default", dep.Name, tc.wantPaused)
 		})
 	}
-}
-
-func TestStopResumeTimers(t *testing.T) {
-	resetActiveTimers(t)
-	dep := newExpiredPausedDeployment()
-	fakeClient := testclient.NewClientset(dep)
-	CreateResumeTimer(dep, kube.Clients{KubernetesClient: fakeClient}, "default", 50*time.Millisecond)
-	timerKey := getTimerKey("default", dep.Name)
-	assert.True(t, hasResumeTimer(timerKey))
-	StopResumeTimers()
-	assert.False(t, hasResumeTimer(timerKey))
-	time.Sleep(100 * time.Millisecond)
-	assertDeploymentPaused(t, fakeClient, "default", dep.Name, true)
 }

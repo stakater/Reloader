@@ -17,7 +17,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 
 	"github.com/stakater/Reloader/internal/pkg/options"
-	"github.com/stakater/Reloader/internal/pkg/util"
 	"github.com/stakater/Reloader/pkg/kube"
 )
 
@@ -126,20 +125,19 @@ func PauseDeployment(deployment *app.Deployment, clients kube.Clients, namespace
 		return deployment, nil
 	}
 
-	// Deployment has already been paused by reloader, check for timer
+	// Deployment has already been paused by reloader, ensure it has a resume timer
 	logrus.Debugf("Deployment '%s' in namespace '%s' is already paused by reloader", deploymentName, namespace)
-
-	timerKey := getTimerKey(namespace, deploymentName)
-	activeTimersMu.Lock()
-	_, timerExists := activeTimers[timerKey]
-	activeTimersMu.Unlock()
-
-	if !timerExists {
-		logrus.Warnf("Timer does not exist for already paused deployment '%s' in namespace '%s', creating new one",
-			deploymentName, namespace)
-		HandleMissingTimer(deployment, pauseDuration, clients, namespace)
-	}
+	ensureResumeTimer(deployment, pauseDuration, clients, namespace)
 	return deployment, nil
+}
+
+// ensureResumeTimer ensures a Deployment paused by Reloader has an active
+// resume timer, resuming it immediately if its pause period has elapsed.
+func ensureResumeTimer(deployment *app.Deployment, pauseDuration time.Duration, clients kube.Clients, namespace string) {
+	if !IsPausedByReloader(deployment) {
+		return
+	}
+	HandleMissingTimer(deployment, pauseDuration, clients, namespace)
 }
 
 // Handles the case where missing timers for deployments that have been paused by reloader.
@@ -175,33 +173,19 @@ func HandleMissingTimer(deployment *app.Deployment, pauseDuration time.Duration,
 
 // RecoverPausedDeployments scans watched namespaces for deployments paused by
 // Reloader and resumes expired ones or recreates their resume timers.
-func RecoverPausedDeployments(ctx context.Context, clients kube.Clients, watchNamespaces []string, ignoredNamespaces []string, namespaceLabelSelector string) error {
+func RecoverPausedDeployments(ctx context.Context, clients kube.Clients, watchNamespaces []string, shouldWatchNamespace func(string) bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	var selectedNamespaces map[string]struct{}
-	if namespaceLabelSelector != "" {
-		nsList, err := clients.KubernetesClient.CoreV1().Namespaces().List(ctx, metav1.ListOptions{LabelSelector: namespaceLabelSelector})
-		if err != nil {
-			logrus.Errorf("Failed to list namespaces matching selector '%s' for paused deployment recovery: %v", namespaceLabelSelector, err)
-			return err
-		}
-		if len(nsList.Items) == 0 {
-			return nil
-		}
-		selectedNamespaces = make(map[string]struct{}, len(nsList.Items))
-		for i := range nsList.Items {
-			selectedNamespaces[nsList.Items[i].Name] = struct{}{}
-		}
-	}
-
-	ignored := util.List(ignoredNamespaces)
 	var listErrs []error
 
 	for _, ns := range watchNamespaces {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if ns != metav1.NamespaceAll && shouldWatchNamespace != nil && !shouldWatchNamespace(ns) {
+			continue
 		}
 		deployments, err := clients.KubernetesClient.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{})
 		if err != nil {
@@ -215,19 +199,7 @@ func RecoverPausedDeployments(ctx context.Context, clients kube.Clients, watchNa
 				return err
 			}
 			item := &deployments.Items[i]
-			if ignored.Contains(item.Namespace) || !IsPausedByReloader(item) {
-				continue
-			}
-			if selectedNamespaces != nil {
-				if _, ok := selectedNamespaces[item.Namespace]; !ok {
-					continue
-				}
-			}
-
-			activeTimersMu.Lock()
-			_, timerExists := activeTimers[getTimerKey(item.Namespace, item.Name)]
-			activeTimersMu.Unlock()
-			if timerExists {
+			if (shouldWatchNamespace != nil && !shouldWatchNamespace(item.Namespace)) || !IsPausedByReloader(item) {
 				continue
 			}
 
@@ -241,7 +213,7 @@ func RecoverPausedDeployments(ctx context.Context, clients kube.Clients, watchNa
 				ResumeDeployment(deployment, deployment.Namespace, clients)
 				continue
 			}
-			HandleMissingTimer(deployment, pauseDuration, clients, deployment.Namespace)
+			ensureResumeTimer(deployment, pauseDuration, clients, deployment.Namespace)
 		}
 	}
 
@@ -250,23 +222,18 @@ func RecoverPausedDeployments(ctx context.Context, clients kube.Clients, watchNa
 
 // RecoverPausedDeploymentsWithRetry retries transient RecoverPausedDeployments
 // list failures with exponential backoff until success, all-Forbidden, or ctx cancel.
-func RecoverPausedDeploymentsWithRetry(ctx context.Context, clients kube.Clients, watchNamespaces []string, ignoredNamespaces []string, namespaceLabelSelector string) {
-	backoff := resumeRetryBackoff
-	for {
-		err := RecoverPausedDeployments(ctx, clients, watchNamespaces, ignoredNamespaces, namespaceLabelSelector)
-		if err == nil || ctx.Err() != nil || allForbidden(err) {
-			return
+func RecoverPausedDeploymentsWithRetry(ctx context.Context, clients kube.Clients, watchNamespaces []string, shouldWatchNamespace func(string) bool) {
+	_ = wait.ExponentialBackoffWithContext(ctx, resumeRetryBackoff, func(ctx context.Context) (bool, error) {
+		err := RecoverPausedDeployments(ctx, clients, watchNamespaces, shouldWatchNamespace)
+		if err == nil {
+			return true, nil
 		}
-		delay := backoff.Step()
-		logrus.Warnf("Paused deployment recovery failed, retrying in %s: %v", delay, err)
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+		if allForbidden(err) {
+			return true, err
 		}
-	}
+		logrus.Warnf("Paused deployment recovery failed, retrying: %v", err)
+		return false, nil
+	})
 }
 
 func allForbidden(err error) bool {
@@ -281,16 +248,6 @@ func allForbidden(err error) bool {
 		}
 	}
 	return len(errs) > 0
-}
-
-// StopResumeTimers stops and removes all active deployment resume timers.
-func StopResumeTimers() {
-	activeTimersMu.Lock()
-	defer activeTimersMu.Unlock()
-	for key, timer := range activeTimers {
-		timer.Stop()
-		delete(activeTimers, key)
-	}
 }
 
 // CreateResumeTimer creates a timer to resume the deployment after the specified duration
@@ -356,6 +313,15 @@ func resumeDeployment(deploymentName, namespace string, clients kube.Clients, ba
 		return
 	}
 
+	// Re-check whether the current pause period has actually elapsed so a
+	// stale resume (e.g. from startup recovery) cannot cut short a newer pause.
+	if remaining, ok := remainingPauseTime(currentDeployment); ok && remaining > 0 {
+		logrus.Infof("Deployment '%s' in namespace '%s' pause period has not elapsed (%s remaining). Rescheduling resume",
+			deploymentName, namespace, remaining)
+		CreateResumeTimer(currentDeployment, clients, namespace, remaining)
+		return
+	}
+
 	deploymentFuncs := GetDeploymentRollingUpgradeFuncs()
 
 	resumePatch, err := CreateResumePatch()
@@ -398,6 +364,18 @@ func scheduleResumeRetry(deploymentName, namespace string, clients kube.Clients,
 
 	logrus.Infof("Scheduled resume retry for deployment '%s' in namespace '%s' in %s",
 		deploymentName, namespace, delay)
+}
+
+func remainingPauseTime(deployment *app.Deployment) (time.Duration, bool) {
+	pauseStartTime, err := GetPauseStartTime(deployment)
+	if err != nil || pauseStartTime == nil {
+		return 0, false
+	}
+	pauseDuration, err := ParsePauseDuration(deployment.Annotations[options.PauseDeploymentAnnotation])
+	if err != nil {
+		return 0, false
+	}
+	return pauseDuration - time.Since(*pauseStartTime), true
 }
 
 func CreatePausePatch() ([]byte, error) {
