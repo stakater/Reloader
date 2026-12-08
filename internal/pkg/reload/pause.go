@@ -136,6 +136,9 @@ func (h *PauseHandler) ClearPause(deploy *appsv1.Deployment) {
 }
 
 // IsPausedByReloader checks if a deployment was paused by Reloader.
+// It checks only the paused-at annotation that Reloader itself writes, so
+// removing the user-configured pause-period annotation while paused does not
+// prevent the reconciler from unpausing the deployment.
 func (h *PauseHandler) IsPausedByReloader(deploy *appsv1.Deployment) bool {
 	if !deploy.Spec.Paused {
 		return false
@@ -147,7 +150,5 @@ func (h *PauseHandler) IsPausedByReloader(deploy *appsv1.Deployment) bool {
 	}
 
 	_, hasPausedAt := annotations[h.cfg.Annotations.PausedAt]
-	_, hasPausePeriod := annotations[h.cfg.Annotations.PausePeriod]
-
-	return hasPausedAt && hasPausePeriod
+	return hasPausedAt
 }
