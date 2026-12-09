@@ -344,6 +344,7 @@ metadata:
         schedule: "0 2 * * *"
         duration: 1h
         timeZone: Europe/Berlin
+        spread: 20m
       - kind: deny
         schedule: "0 22 * * *"
         duration: 2h
