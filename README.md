@@ -3,6 +3,7 @@
 </p>
 
 [![💖 Sponsor Our Work](https://img.shields.io/badge/Sponsor%20Our%20Work-FF8C00?style=flat-square&logo=github-sponsors&logoColor=white)](https://github.com/sponsors/stakater?utm_source=github&utm_medium=readme&utm_campaign=reloader)
+[![🚀 We're Hiring](https://img.shields.io/badge/We%27re%20Hiring-2EA44F?style=flat-square&logo=rocket&logoColor=white)](https://www.stakater.com/careers/?utm_source=github&utm_medium=readme&utm_campaign=reloader)
 [![Go Report Card](https://goreportcard.com/badge/github.com/stakater/reloader?style=flat-square)](https://goreportcard.com/report/github.com/stakater/reloader)
 [![Go Doc](https://img.shields.io/badge/godoc-reference-blue.svg?style=flat-square)](https://godoc.org/github.com/stakater/reloader)
 [![Release](https://img.shields.io/github/release/stakater/reloader.svg?style=flat-square)](https://github.com/stakater/reloader/releases/latest)
@@ -222,7 +223,7 @@ This setting affects Argo Rollouts behavior, not Argo CD sync settings.
 
 Reloader can optionally **send alerts** whenever it triggers a rolling upgrade for a workload (e.g., `Deployment`, `StatefulSet`, etc.).
 
-These alerts are sent to a configured **webhook endpoint**, which can be a generic receiver or services like Slack, Microsoft Teams or Google Chat.
+These alerts are sent to a configured **webhook endpoint**, which can be a generic receiver or services like Slack, Microsoft Teams, Google Chat or Webex.
 
 To enable this feature, update the `reloader.env.secret` section in your `values.yaml` (when installing via Helm):
 
@@ -232,7 +233,7 @@ reloader:
     env:
       secret:
         ALERT_ON_RELOAD: "true"                    # Enable alerting (default: false)
-        ALERT_SINK: "slack"                        # Options: slack, teams, gchat or webhook (default: webhook)
+        ALERT_SINK: "slack"                        # Options: slack, teams, gchat, webex or webhook (default: webhook)
         ALERT_WEBHOOK_URL: "<your-webhook-url>"    # Required if ALERT_ON_RELOAD is true
         ALERT_ADDITIONAL_INFO: "Triggered by Reloader in staging environment"
 ```

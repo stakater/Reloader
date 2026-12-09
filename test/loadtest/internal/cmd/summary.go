@@ -209,7 +209,7 @@ func renderSummaryMarkdown(summary *SummaryReport) string {
 	sb.WriteString(fmt.Sprintf("## %s Load Test Results: %s\n\n", emoji, title))
 
 	if summary.TestType == "quick" {
-		sb.WriteString("> 🚀 **Quick Test** (S1, S4, S6) — Use `/loadtest` for full suite\n\n")
+		sb.WriteString("> 🚀 **Quick Test** (S1, S4, S6) — add the `loadtest` label for the full suite\n\n")
 	}
 
 	passRate := 0

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -83,7 +84,9 @@ func (h *ReloadHandler) Process(
 		h.Collectors.RecordWorkloadsScanned(kind, count)
 	}
 
-	decisions := reload.FilterDecisions(getDecisions(workloads))
+	all := getDecisions(workloads)
+	suspended := slices.ContainsFunc(all, func(d reload.ReloadDecision) bool { return d.Suspended })
+	decisions := reload.FilterDecisions(all)
 
 	matchedByKind := make(map[string]int)
 	for _, d := range decisions {
@@ -93,7 +96,12 @@ func (h *ReloadHandler) Process(
 		h.Collectors.RecordWorkloadsMatched(kind, count)
 	}
 
-	if len(decisions) == 0 {
+	// Like the other skipped_total reasons, this counts the event, with one reason at most. Each
+	// suspended workload is still named in the "skipping reload of suspended workload" log line.
+	switch {
+	case len(decisions) == 0 && suspended:
+		h.Collectors.RecordSkipped("suspended")
+	case len(decisions) == 0:
 		h.Collectors.RecordSkipped("no_match")
 	}
 
@@ -436,7 +444,7 @@ func (h *ReloadHandler) applyReloads(
 					ResourceKind:      resourceType.Kind(),
 					ResourceName:      resourceName,
 					ResourceNamespace: resourceNamespace,
-					Timestamp:         time.Now(),
+					Timestamp:         time.Now().UTC(),
 				},
 			); err != nil {
 				log.Error(err, "failed to send alert")

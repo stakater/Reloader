@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,11 +94,13 @@ func (s *EnvVarStrategy) Apply(input StrategyInput) (bool, error) {
 	return true, nil
 }
 
+// removeEnvVar deletes the named env var and keeps the others in their original
+// order: Kubernetes expands $(VAR) references only from variables listed earlier
+// in the same container, so reordering them can break those references.
 func (s *EnvVarStrategy) removeEnvVar(container *corev1.Container, name string) bool {
 	for i := range container.Env {
 		if container.Env[i].Name == name {
-			container.Env[i] = container.Env[len(container.Env)-1]
-			container.Env = container.Env[:len(container.Env)-1]
+			container.Env = slices.Delete(container.Env, i, i+1)
 			return true
 		}
 	}

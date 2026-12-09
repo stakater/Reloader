@@ -19,6 +19,8 @@ type ReloadDecision struct {
 	Reason string
 	// Hash is the computed hash of the resource content.
 	Hash string
+	// Suspended is true when the workload matched but is suspended, so it is not reloaded.
+	Suspended bool
 	// DeferUntil is when the workload's sync windows let the reload happen. The zero time
 	// means it may happen now.
 	DeferUntil time.Time

@@ -2,7 +2,7 @@
 package reload
 
 import (
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // change detection, not security; see computeSHA
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -64,7 +64,9 @@ func (h *Hasher) hashSecretData(data map[string][]byte) string {
 }
 
 func (h *Hasher) computeSHA(data string) string {
-	hasher := sha1.New()
+	// Not a security use: the hash only detects content changes. A different hash would
+	// change every reload annotation and restart every watched workload on upgrade.
+	hasher := sha1.New() //nolint:gosec
 	_, _ = io.WriteString(hasher, data)
 	return fmt.Sprintf("%x", hasher.Sum(nil))
 }

@@ -144,6 +144,18 @@ reloader:
 
     revisionHistoryLimit: 2
 
+    # Deployment update strategy. If unset, Kubernetes default (RollingUpdate) is used.
+    # Example:
+    #   strategy:
+    #     type: Recreate
+    #
+    #   strategy:
+    #     type: RollingUpdate
+    #     rollingUpdate:
+    #       maxSurge: 0
+    #       maxUnavailable: 1
+    strategy: {}
+
     hostUsers: null
 
     nodeSelector:
@@ -209,7 +221,7 @@ reloader:
       # secret supports Key value pair as environment variables. It gets the values based on keys from default reloader secret if any.
       secret:
       #  ALERT_ON_RELOAD: <"true"|"false">
-      #  ALERT_SINK: <"slack"> # By default it will be a raw text based webhook
+      #  ALERT_SINK: <"slack"|"teams"|"gchat"|"webex"> # By default it will be a raw text based webhook
       #  ALERT_WEBHOOK_URL: <"webhook_url">
       #  ALERT_ADDITIONAL_INFO: <"Additional Info like Cluster Name if needed">
       # field supports Key value pair as environment variables. It gets the values from other fields of pod.

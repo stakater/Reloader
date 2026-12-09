@@ -1,6 +1,6 @@
 # note: call scripts from /scripts
 
-.PHONY: default build build-image test stop push apply deploy release release-all manifest push
+.PHONY: default build build-image test stop push apply deploy release release-all manifest push vulncheck scan-image scan-chart
 
 OS ?= linux
 ARCH ?= ???
@@ -108,6 +108,25 @@ run:
 build:
 	"$(GOCMD)" build ${GOFLAGS} -ldflags '${LDFLAGS}' -o "${BINARY}" ./cmd/reloader
 
+GOVULNCHECK_VERSION ?= v1.10.0
+CHART_DIR ?= deployments/kubernetes/chart/reloader
+
+vulncheck: ## Fail on known vulnerabilities reachable from Reloader's code (govulncheck)
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+scan-image: ## Fail on fixable HIGH/CRITICAL vulnerabilities in IMG (trivy)
+	trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln --ignorefile .trivyignore $(IMG)
+
+# Renders the chart first: trivy skips a chart whose dependencies are not vendored and still exits 0.
+# Two renders: cluster-wide (the default) and namespaced, the only mode that renders the Roles.
+scan-chart: ## Fail on HIGH/CRITICAL misconfigurations in the rendered Helm chart (trivy)
+	@tmp=$$(mktemp -d) && cp -R $(CHART_DIR) $$tmp/chart && mkdir $$tmp/out && \
+	helm dependency build $$tmp/chart >/dev/null && \
+	helm template reloader $$tmp/chart > $$tmp/out/cluster.yaml && test -s $$tmp/out/cluster.yaml && \
+	helm template reloader $$tmp/chart --set reloader.watchGlobally=false --set 'reloader.namespaces={team-a}' \
+		> $$tmp/out/namespaced.yaml && grep -q '^kind: Role$$' $$tmp/out/namespaced.yaml && \
+	trivy config --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore $$tmp/out
+
 lint: ## Run golangci-lint on the codebase
 	go tool golangci-lint run ./...
 
@@ -162,6 +181,8 @@ CONTAINER_RUNTIME ?= $(shell command -v docker 2>/dev/null || command -v podman 
 SKIP_BUILD ?= false
 # Number of parallel Ginkgo workers. Defaults to 1 (sequential). Override with GINKGO_PROCS=N.
 GINKGO_PROCS ?= 1
+# Packages and filters passed to Ginkgo. Override to run a subset, e.g. E2E_GINKGO_ARGS=./test/e2e/core/...
+E2E_GINKGO_ARGS ?= ./test/e2e/...
 
 .PHONY: e2e-setup
 e2e-setup: ## One-time setup: create Kind cluster and install dependencies (Argo, CSI, Vault)
@@ -185,7 +206,9 @@ else
 	kind load docker-image $(E2E_IMG) --name $(KIND_CLUSTER)
 endif
 endif
-	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) ./test/e2e/...
+	# The suites install the chart, which needs its dependency in charts/.
+	helm dependency build deployments/kubernetes/chart/reloader
+	RELOADER_IMAGE=$(E2E_IMG) "$(GOCMD)" tool ginkgo --keep-going -v --procs=$(GINKGO_PROCS) --timeout=$(E2E_TIMEOUT) $(E2E_GINKGO_ARGS)
 
 .PHONY: e2e-cleanup
 e2e-cleanup: ## Cleanup: remove test resources and delete Kind cluster
