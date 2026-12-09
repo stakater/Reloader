@@ -241,9 +241,9 @@ func (s *Service) spreadOffset(wl workload.Workload, windows SyncWindows, opens 
 		return 0, 0
 	}
 
-	h := fnv.New64a()
+	h := fnv.New32a()
 	_, _ = h.Write([]byte(string(wl.Kind()) + "/" + wl.GetNamespace() + "/" + wl.GetName()))
-	seconds := h.Sum64() % uint64(spread/time.Second)
+	seconds := int64(h.Sum32()) % int64(spread/time.Second)
 	return time.Duration(seconds) * time.Second, spread
 }
 
