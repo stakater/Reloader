@@ -120,6 +120,8 @@ reloader:
   legacy:
     rbac: false
   matchLabels: {}
+  # Extra labels added to the Deployment selector, pod template and most objects (not the Service metadata).
+  # Precedence: chart defaults < matchLabels < the object's own labels.
   # Set to true to expose a prometheus counter of reloads by namespace (this metric may have high cardinality in clusters with many namespaces)
   enableMetricsByNamespace: false
   deployment:
@@ -207,6 +209,8 @@ reloader:
     topologySpreadConstraints: []
 
     annotations: {}
+    # Precedence: chart defaults < matchLabels < these labels. On the pod template, app, release and
+    # matchLabels keys cannot be set to a different value (the render fails).
     labels:
       provider: stakater
       group: com.stakater.platform
@@ -284,11 +288,13 @@ reloader:
 
   rbac:
     enabled: true
+    # Precedence: chart defaults < matchLabels < these labels.
     labels: {}
   # Service account config for the agent pods
   serviceAccount:
     # Specifies whether a ServiceAccount should be created
     create: true
+    # Precedence: chart defaults < matchLabels < these labels.
     labels: {}
     annotations: {}
     # The name of the ServiceAccount to use.
@@ -330,6 +336,7 @@ reloader:
 
     ## Used to pass Labels that are used by the Prometheus installed in your cluster to select Service Monitors to work with
     ## ref: https://github.com/coreos/prometheus-operator/blob/master/Documentation/api.md#prometheusspec
+    # Precedence: chart defaults < these labels (e.g. release overrides the chart default).
     labels: {}
 
     ## Used to pass annotations that are used by the Prometheus installed in your cluster to select Service Monitors to work with
@@ -380,6 +387,7 @@ reloader:
 
     ## Used to pass Labels that are used by the Prometheus installed in your cluster to select Service Monitors to work with
     ## ref: https://github.com/coreos/prometheus-operator/blob/master/Documentation/api.md#prometheusspec
+    # Precedence: chart defaults < these labels (e.g. release overrides the chart default).
     labels: {}
 
     ## Used to pass annotations that are used by the Prometheus installed in your cluster to select Service Monitors to work with
