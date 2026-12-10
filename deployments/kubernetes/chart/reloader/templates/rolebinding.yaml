@@ -11,13 +11,7 @@ metadata:
   annotations:
 {{ include "reloader-helm3.annotations" $ | indent 4 }}
   labels:
-{{ include "reloader-labels.chart" $ | indent 4 }}
-{{- if $.Values.reloader.rbac.labels }}
-{{ tpl (toYaml $.Values.reloader.rbac.labels) $ | indent 4 }}
-{{- end }}
-{{- if $.Values.reloader.matchLabels }}
-{{ tpl (toYaml $.Values.reloader.matchLabels) $ | indent 4 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" $ "labels" (list $.Values.reloader.matchLabels $.Values.reloader.rbac.labels)) | nindent 4 }}
   name: {{ template "reloader-fullname" $ }}-role-binding
   namespace: {{ $ns }}
 roleRef:
@@ -37,13 +31,7 @@ metadata:
   annotations:
 {{ include "reloader-helm3.annotations" . | indent 4 }}
   labels:
-{{ include "reloader-labels.chart" . | indent 4 }}
-{{- if .Values.reloader.rbac.labels }}
-{{ tpl (toYaml .Values.reloader.rbac.labels) . | indent 4 }}
-{{- end }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 4 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" . "labels" (list .Values.reloader.matchLabels .Values.reloader.rbac.labels)) | nindent 4 }}
   name: {{ template "reloader-fullname" . }}-role-binding
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 roleRef:
@@ -65,13 +53,7 @@ metadata:
   annotations:
 {{ include "reloader-helm3.annotations" . | indent 4 }}
   labels:
-{{ include "reloader-labels.chart" . | indent 4 }}
-{{- if .Values.reloader.rbac.labels }}
-{{ tpl (toYaml .Values.reloader.rbac.labels) . | indent 4 }}
-{{- end }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 4 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" . "labels" (list .Values.reloader.matchLabels .Values.reloader.rbac.labels)) | nindent 4 }}
   name: {{ template "reloader-fullname" . }}-metadata-role-binding
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 roleRef:

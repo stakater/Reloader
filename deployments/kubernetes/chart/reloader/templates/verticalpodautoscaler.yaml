@@ -5,7 +5,7 @@ metadata:
   name: {{ template "reloader-fullname" . }}
   namespace: {{ .Values.namespace | default .Release.Namespace }}
   labels:
-    {{- include "reloader-labels.chart" . | nindent 4 }}
+    {{- include "reloader-labels.chart" (dict "context" . "labels" (list)) | nindent 4 }}
 spec:
   {{- with .Values.reloader.verticalPodAutoscaler.recommenders }}
   recommenders:
