@@ -6,6 +6,38 @@ import (
 	"github.com/stakater/Reloader/pkg/config"
 )
 
+func TestMatcher_ExplicitRegexAlternation(t *testing.T) {
+	cfg := config.NewDefault()
+	m := NewMatcher(cfg)
+	annotations := map[string]string{
+		"configmap.reloader.stakater.com/reload": "app-config|worker-config",
+	}
+	tests := []struct {
+		name       string
+		wantReload bool
+	}{
+		{name: "app-config", wantReload: true},
+		{name: "worker-config", wantReload: true},
+		{name: "app-config-backup", wantReload: false},
+		{name: "old-worker-config", wantReload: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := m.ShouldReload(MatchInput{
+				ResourceName:        tt.name,
+				ResourceType:        ResourceTypeConfigMap,
+				WorkloadAnnotations: annotations,
+			})
+			if len(result.Errors) > 0 {
+				t.Fatalf("unexpected regex errors: %v", result.Errors)
+			}
+			if result.ShouldReload != tt.wantReload {
+				t.Errorf("ShouldReload for %q = %t, want %t", tt.name, result.ShouldReload, tt.wantReload)
+			}
+		})
+	}
+}
+
 func TestMatcher_ShouldReload(t *testing.T) {
 	defaultCfg := config.NewDefault()
 	matcher := NewMatcher(defaultCfg)
@@ -517,6 +549,38 @@ func TestMatcher_PrecedenceOrder(t *testing.T) {
 			}
 		},
 	)
+}
+
+// A value with an unbalanced closing bracket does not compile on its own, but
+// wrapping it for anchoring would turn it into "^(?:a)|(b)$", which matches any
+// name that starts with a or ends with b. It must be reported as invalid and
+// compared as an exact name instead.
+func TestMatcher_ClosingBracketValueIsNotAnchoredLoosely(t *testing.T) {
+	cfg := config.NewDefault()
+	matcher := NewMatcher(cfg)
+
+	for _, name := range []string{"app-settings", "my-job"} {
+		t.Run(
+			name, func(t *testing.T) {
+				result := matcher.ShouldReload(
+					MatchInput{
+						ResourceName:      name,
+						ResourceNamespace: "default",
+						ResourceType:      ResourceTypeConfigMap,
+						WorkloadAnnotations: map[string]string{
+							"configmap.reloader.stakater.com/reload": "a)|(b",
+						},
+					},
+				)
+				if result.ShouldReload {
+					t.Errorf("Expected %q not to match the value a)|(b, got ShouldReload=true", name)
+				}
+				if len(result.Errors) != 1 {
+					t.Errorf("Expected 1 regex error, got %d: %v", len(result.Errors), result.Errors)
+				}
+			},
+		)
+	}
 }
 
 func TestMatcher_InvalidRegexIsReported(t *testing.T) {
