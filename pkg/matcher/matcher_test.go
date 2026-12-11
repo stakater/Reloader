@@ -551,6 +551,38 @@ func TestMatcher_PrecedenceOrder(t *testing.T) {
 	)
 }
 
+// A value with an unbalanced closing bracket does not compile on its own, but
+// wrapping it for anchoring would turn it into "^(?:a)|(b)$", which matches any
+// name that starts with a or ends with b. It must be reported as invalid and
+// compared as an exact name instead.
+func TestMatcher_ClosingBracketValueIsNotAnchoredLoosely(t *testing.T) {
+	cfg := config.NewDefault()
+	matcher := NewMatcher(cfg)
+
+	for _, name := range []string{"app-settings", "my-job"} {
+		t.Run(
+			name, func(t *testing.T) {
+				result := matcher.ShouldReload(
+					MatchInput{
+						ResourceName:      name,
+						ResourceNamespace: "default",
+						ResourceType:      ResourceTypeConfigMap,
+						WorkloadAnnotations: map[string]string{
+							"configmap.reloader.stakater.com/reload": "a)|(b",
+						},
+					},
+				)
+				if result.ShouldReload {
+					t.Errorf("Expected %q not to match the value a)|(b, got ShouldReload=true", name)
+				}
+				if len(result.Errors) != 1 {
+					t.Errorf("Expected 1 regex error, got %d: %v", len(result.Errors), result.Errors)
+				}
+			},
+		)
+	}
+}
+
 func TestMatcher_InvalidRegexIsReported(t *testing.T) {
 	cfg := config.NewDefault()
 	matcher := NewMatcher(cfg)

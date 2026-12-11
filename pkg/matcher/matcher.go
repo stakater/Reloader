@@ -201,7 +201,10 @@ func (m *Matcher) matchesExplicitAnnotation(resourceName string, resourceType Re
 		if value == "" {
 			continue
 		}
-		re, err := regexp.Compile("^(?:" + value + ")$")
+		re, err := regexp.Compile(value)
+		if err == nil {
+			re, err = regexp.Compile("^(?:" + value + ")$")
+		}
 		if err != nil {
 			regexErrors = append(
 				regexErrors,
