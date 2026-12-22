@@ -294,3 +294,37 @@ tests:
       - equal:
           path: spec.strategy.rollingUpdate.maxUnavailable
           value: 1
+
+  - it: does not set --webhook-url by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --webhook-url
+
+  - it: sets --webhook-url without any custom annotation
+    set:
+      reloader:
+        logLevel: ""
+        webhookUrl: https://example.com/hook
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --webhook-url
+            - https://example.com/hook
+
+  - it: sets --webhook-url together with custom annotations
+    set:
+      reloader:
+        logLevel: ""
+        webhookUrl: https://example.com/hook
+        custom_annotations:
+          configmap: my.company.com/configmap
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --configmap-annotation
+            - my.company.com/configmap
+            - --webhook-url
+            - https://example.com/hook
