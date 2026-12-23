@@ -1,0 +1,68 @@
+suite: Extra objects
+
+templates:
+  - extra-objects.yaml
+
+tests:
+  - it: renders no extra objects by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: evaluates templates with the release and chart values
+    release:
+      name: demo
+      namespace: team-a
+    set:
+      reloader:
+        reloadStrategy: annotations
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-config"
+            namespace: "{{ .Release.Namespace }}"
+          data:
+            strategy: "{{ .Values.reloader.reloadStrategy }}"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: demo-config
+      - equal:
+          path: metadata.namespace
+          value: team-a
+      - equal:
+          path: data.strategy
+          value: annotations
+
+  - it: renders each object as a separate document
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: first
+        - apiVersion: v1
+          kind: ServiceAccount
+          metadata:
+            name: second
+          automountServiceAccountToken: false
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: first
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: second
+        documentIndex: 1
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+        documentIndex: 1
