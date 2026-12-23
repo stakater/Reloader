@@ -20,6 +20,9 @@ global:
 kubernetes:
   host: https://kubernetes.default
 
+# Additional Kubernetes objects to render with Helm's tpl function.
+extraObjects: []
+
 nameOverride: ""
 fullnameOverride: ""
 
