@@ -132,9 +132,10 @@ func NewManagerWithRestConfig(opts ManagerOptions, restConfig *rest.Config) (ctr
 func SetupReconcilers(mgr ctrl.Manager, cfg *config.Config, log logr.Logger, collectors *metrics.Collectors) error {
 	registry := workload.NewRegistry(
 		workload.RegistryOptions{
-			ArgoRolloutsEnabled:       cfg.ArgoRolloutsEnabled,
-			DeploymentConfigEnabled:   cfg.DeploymentConfigEnabled,
-			RolloutStrategyAnnotation: cfg.Annotations.RolloutStrategy,
+			ArgoRolloutsEnabled:        cfg.ArgoRolloutsEnabled,
+			DeploymentConfigEnabled:    cfg.DeploymentConfigEnabled,
+			RolloutStrategyAnnotation:  cfg.Annotations.RolloutStrategy,
+			LastReloadedFromAnnotation: cfg.Annotations.LastReloadedFrom,
 		},
 	)
 	reloadService := reload.NewService(cfg, log.WithName("reload"))
