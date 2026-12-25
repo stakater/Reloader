@@ -93,6 +93,19 @@ func WithRolloutSecretVolume(secretName string) RolloutOption {
 	}
 }
 
+// WithRolloutWorkloadRef takes the pod template from a Deployment instead of the Rollout.
+func WithRolloutWorkloadRef(deploymentName string) RolloutOption {
+	return func(r *rolloutv1alpha1.Rollout) {
+		// The CRD rejects an empty template; this flag leaves it out of the request.
+		r.Spec.TemplateResolvedFromRef = true
+		r.Spec.WorkloadRef = &rolloutv1alpha1.ObjectRef{
+			APIVersion: "apps/v1",
+			Kind:       "Deployment",
+			Name:       deploymentName,
+		}
+	}
+}
+
 // WithRolloutAnnotations adds annotations to the Rollout level (where Reloader checks them).
 func WithRolloutAnnotations(annotations map[string]string) RolloutOption {
 	return func(r *rolloutv1alpha1.Rollout) {

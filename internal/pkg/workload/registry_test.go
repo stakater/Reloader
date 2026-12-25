@@ -9,6 +9,9 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/stakater/Reloader/internal/pkg/testutil"
 )
 
 func TestNewRegistry_WithoutArgoRollouts(t *testing.T) {
@@ -177,6 +180,69 @@ func TestRegistry_FromObject_Rollout_Disabled(t *testing.T) {
 	_, err := r.FromObject(rollout)
 	if err == nil {
 		t.Error("FromObject(Rollout) should return error when Argo Rollouts disabled")
+	}
+}
+
+func TestRegistry_ListRollouts_WorkloadRefNotResolved(t *testing.T) {
+	r := NewRegistry(RegistryOptions{ArgoRolloutsEnabled: true, RolloutStrategyAnnotation: testRolloutStrategyAnnotation})
+	tests := []struct {
+		name       string
+		strategy   string
+		ref        *argorolloutv1alpha1.ObjectRef
+		deployment string
+	}{
+		{
+			name:       "default strategy leaves the Deployment to its own annotations",
+			ref:        &argorolloutv1alpha1.ObjectRef{APIVersion: "apps/v1", Kind: "Deployment", Name: "app"},
+			deployment: "app",
+		},
+		{
+			name:       "missing Deployment does not block other workloads",
+			strategy:   "restart",
+			ref:        &argorolloutv1alpha1.ObjectRef{APIVersion: "apps/v1", Kind: "Deployment", Name: "app"},
+			deployment: "other",
+		},
+		{
+			name:       "empty workloadRef name does not fail listing",
+			strategy:   "restart",
+			ref:        &argorolloutv1alpha1.ObjectRef{APIVersion: "apps/v1", Kind: "Deployment"},
+			deployment: "app",
+		},
+		{
+			name:       "non-apps/v1 apiVersion is ignored",
+			strategy:   "restart",
+			ref:        &argorolloutv1alpha1.ObjectRef{APIVersion: "example.com/v1", Kind: "Deployment", Name: "app"},
+			deployment: "app",
+		},
+		{
+			name:       "non-Deployment kind is ignored",
+			strategy:   "restart",
+			ref:        &argorolloutv1alpha1.ObjectRef{APIVersion: "apps/v1", Kind: "StatefulSet", Name: "app"},
+			deployment: "app",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rollout := &argorolloutv1alpha1.Rollout{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "app", Namespace: "default",
+					Annotations: map[string]string{testRolloutStrategyAnnotation: tt.strategy},
+				},
+				Spec: argorolloutv1alpha1.RolloutSpec{WorkloadRef: tt.ref},
+			}
+			c := fake.NewClientBuilder().WithScheme(testutil.NewScheme()).WithObjects(
+				rollout, testutil.NewDeploymentWithEnvFrom(tt.deployment, "default", "", "test-secret"),
+			).Build()
+
+			workloads, err := r.ListerFor(KindArgoRollout)(t.Context(), c, "default")
+			if err != nil {
+				t.Fatalf("Listing rollouts failed: %v", err)
+			}
+			if len(workloads) != 1 || workloads[0].UsesSecret("test-secret") {
+				t.Errorf("Expected one Rollout that does not use test-secret, got %d", len(workloads))
+			}
+		})
 	}
 }
 

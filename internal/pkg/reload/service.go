@@ -177,7 +177,13 @@ func (s *Service) ApplyReload(
 		AutoReload:     autoReload,
 	}
 
-	updated, err := s.strategy.Apply(input)
+	strategy := s.strategy
+	// A restart Rollout never persists pod template changes, so track reloads via last-reloaded-from.
+	if rw, ok := wl.(*workload.RolloutWorkload); ok && rw.GetStrategy() == workload.RolloutStrategyRestart {
+		strategy = NewAnnotationStrategy(s.cfg)
+	}
+
+	updated, err := strategy.Apply(input)
 	if err != nil {
 		return false, err
 	}
