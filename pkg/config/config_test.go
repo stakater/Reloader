@@ -79,6 +79,7 @@ func TestDefaultAnnotations(t *testing.T) {
 		{"RolloutStrategy", ann.RolloutStrategy, "reloader.stakater.com/rollout-strategy"},
 		{"PausePeriod", ann.PausePeriod, "deployment.reloader.stakater.com/pause-period"},
 		{"PausedAt", ann.PausedAt, "deployment.reloader.stakater.com/paused-at"},
+		{"AllowedNamespaces", ann.AllowedNamespaces, "reloader.stakater.com/allowed-namespaces"},
 		{"LastReloadedFrom", ann.LastReloadedFrom, "reloader.stakater.com/last-reloaded-from"},
 	}
 

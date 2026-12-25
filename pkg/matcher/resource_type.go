@@ -25,3 +25,10 @@ func (r ResourceType) Kind() string {
 		return string(r)
 	}
 }
+
+// supportsCrossNamespace reports whether a resource of this type can be referenced from
+// another namespace. A CSI volume can only use a SecretProviderClass in the pod's own
+// namespace, so that type never crosses.
+func (r ResourceType) supportsCrossNamespace() bool {
+	return r == ResourceTypeConfigMap || r == ResourceTypeSecret
+}
