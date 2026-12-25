@@ -86,6 +86,14 @@ type WorkloadReader interface {
 	// IsSuspended reports whether the workload is paused, such as a CronJob with spec.suspend
 	// set, so that a reload must not start it.
 	IsSuspended() bool
+
+	// ReferencedDeployment returns the Deployment that owns the pod template, for a Rollout
+	// with spec.workloadRef, or nil if the workload has its own.
+	ReferencedDeployment() *DeploymentWorkload
+
+	// RestartsInPlace reports whether a reload restarts the pods without changing the pod
+	// template, such as a Rollout with the restart strategy.
+	RestartsInPlace() bool
 }
 
 // WorkloadMatcher provides methods for checking resource usage.
