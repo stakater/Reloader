@@ -76,10 +76,6 @@ func (s *Service) processResource(
 	var decisions []ReloadDecision
 
 	for _, wl := range workloads {
-		if wl.GetNamespace() != resourceNamespace {
-			continue
-		}
-
 		if s.cfg.IsWorkloadIgnored(string(wl.Kind())) {
 			continue
 		}
@@ -101,6 +97,7 @@ func (s *Service) processResource(
 			ResourceNamespace:   resourceNamespace,
 			ResourceType:        resourceType,
 			ResourceAnnotations: resourceAnnotations,
+			WorkloadNamespace:   wl.GetNamespace(),
 			WorkloadAnnotations: wl.GetAnnotations(),
 			PodAnnotations:      wl.GetPodTemplateAnnotations(),
 		}
@@ -108,7 +105,7 @@ func (s *Service) processResource(
 		matchResult := s.matcher.ShouldReload(input)
 
 		for _, err := range matchResult.Errors {
-			s.reportAnnotationError(err, wl, resourceNamespace)
+			s.reportAnnotationError(err, wl)
 		}
 
 		shouldReload := matchResult.ShouldReload
@@ -168,13 +165,14 @@ func (s *Service) ApplyReload(
 	container := s.findTargetContainer(wl, resourceName, resourceType, autoReload)
 
 	input := StrategyInput{
-		ResourceName:   resourceName,
-		ResourceType:   resourceType,
-		Namespace:      namespace,
-		Hash:           hash,
-		Container:      container,
-		PodAnnotations: wl.GetPodTemplateAnnotations(),
-		AutoReload:     autoReload,
+		ResourceName:      resourceName,
+		ResourceType:      resourceType,
+		Namespace:         namespace,
+		WorkloadNamespace: wl.GetNamespace(),
+		Hash:              hash,
+		Container:         container,
+		PodAnnotations:    wl.GetPodTemplateAnnotations(),
+		AutoReload:        autoReload,
 	}
 
 	updated, err := s.strategy.Apply(input)
@@ -354,12 +352,12 @@ func (s *Service) Hasher() *Hasher {
 // reportAnnotationError logs an annotation problem the first time it is seen. Keying
 // on the error text, which names the offending annotation and pattern, collapses the
 // same typo templated across many workloads into one line.
-func (s *Service) reportAnnotationError(err error, wl workload.Workload, namespace string) {
+func (s *Service) reportAnnotationError(err error, wl workload.Workload) {
 	if _, seen := s.reportedAnnotationErrors.LoadOrStore(err.Error(), struct{}{}); seen {
 		return
 	}
 	s.log.Error(
 		err, "problem evaluating reload annotations",
-		"workload", wl.GetName(), "kind", wl.Kind(), "namespace", namespace,
+		"workload", wl.GetName(), "kind", wl.Kind(), "namespace", wl.GetNamespace(),
 	)
 }

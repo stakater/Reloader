@@ -33,13 +33,17 @@ type Strategy interface {
 
 // StrategyInput contains the information needed to apply a reload strategy.
 type StrategyInput struct {
-	ResourceName   string
-	ResourceType   matcher.ResourceType
-	Namespace      string
-	Hash           string
-	Container      *corev1.Container
-	PodAnnotations map[string]string
-	AutoReload     bool
+	ResourceName string
+	ResourceType matcher.ResourceType
+	// Namespace is the namespace of the changed resource.
+	Namespace string
+	// WorkloadNamespace is the namespace of the workload being reloaded.
+	// When empty, it is assumed to be Namespace.
+	WorkloadNamespace string
+	Hash              string
+	Container         *corev1.Container
+	PodAnnotations    map[string]string
+	AutoReload        bool
 }
 
 // ReloadSource contains metadata about what triggered a reload.
@@ -71,6 +75,9 @@ func (s *EnvVarStrategy) Apply(input StrategyInput) (bool, error) {
 	}
 
 	envVarName := s.envVarName(input.ResourceName, input.ResourceType)
+	if input.WorkloadNamespace != "" && input.WorkloadNamespace != input.Namespace {
+		envVarName = crossNamespaceEnvVarName(input.Namespace, envVarName)
+	}
 
 	if input.Hash == "" {
 		return s.removeEnvVar(input.Container, envVarName), nil
@@ -118,6 +125,14 @@ func (s *EnvVarStrategy) envVarName(resourceName string, resourceType matcher.Re
 		postfix = SecretProviderClassEnvVarPostfix
 	}
 	return EnvVarPrefix + convertToEnvVarName(resourceName) + "_" + postfix
+}
+
+// crossNamespaceEnvVarName adds the resource's namespace to an env var name, so that
+// same-named resources from different namespaces are tracked separately. The double
+// underscore cannot come out of convertToEnvVarName, so the result never equals the
+// name used for a resource in the workload's own namespace.
+func crossNamespaceEnvVarName(namespace, envVarName string) string {
+	return EnvVarPrefix + convertToEnvVarName(namespace) + "__" + strings.TrimPrefix(envVarName, EnvVarPrefix)
 }
 
 func convertToEnvVarName(text string) string {
@@ -183,13 +198,14 @@ func (s *AnnotationStrategy) Apply(input StrategyInput) (bool, error) {
 	annotationKey := s.cfg.Annotations.LastReloadedFrom
 	existingValue := input.PodAnnotations[annotationKey]
 
-	// Idempotent on kind+name+hash, ignoring ReloadedAt: a timestamped compare
+	// Idempotent on kind+namespace+name+hash, ignoring ReloadedAt: a timestamped compare
 	// would force a rollout every reconcile (one CSI rotation fans out to N
 	// SecretProviderClassPodStatus updates → N rollouts).
 	if existingValue != "" {
 		var prev ReloadSource
 		if err := json.Unmarshal([]byte(existingValue), &prev); err == nil &&
-			prev.Kind == source.Kind && prev.Name == source.Name && prev.Hash == source.Hash {
+			prev.Kind == source.Kind && prev.Namespace == source.Namespace &&
+			prev.Name == source.Name && prev.Hash == source.Hash {
 			return false, nil
 		}
 	}

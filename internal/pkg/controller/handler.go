@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -36,10 +37,11 @@ func (h *ReloadHandler) Process(
 	ctx context.Context,
 	namespace, resourceName string,
 	resourceType matcher.ResourceType,
+	namespaceFilter func(namespace string) bool,
 	getDecisions func([]workload.Workload) []reload.ReloadDecision,
 	log logr.Logger,
 ) (ctrl.Result, error) {
-	workloads, err := h.Lister.List(ctx, namespace)
+	workloads, err := h.listWorkloads(ctx, namespace, namespaceFilter)
 	if err != nil {
 		log.Error(err, "failed to list workloads")
 		h.Collectors.RecordError("list_workloads")
@@ -81,6 +83,24 @@ func (h *ReloadHandler) Process(
 
 	h.applyReloads(ctx, resourceName, namespace, resourceType, decisions, log)
 	return ctrl.Result{}, nil
+}
+
+func (h *ReloadHandler) listWorkloads(
+	ctx context.Context,
+	namespace string,
+	namespaceFilter func(namespace string) bool,
+) ([]workload.Workload, error) {
+	if namespaceFilter == nil {
+		return h.Lister.List(ctx, namespace)
+	}
+
+	workloads, err := h.Lister.List(ctx, metav1.NamespaceAll)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(workloads, func(w workload.Workload) bool {
+		return !namespaceFilter(w.GetNamespace())
+	}), nil
 }
 
 func (h *ReloadHandler) sendWebhook(
@@ -146,9 +166,16 @@ func (h *ReloadHandler) applyReloads(
 	ctx = logf.IntoContext(ctx, log)
 
 	for _, decision := range decisions {
+		workloadNamespace := decision.Workload.GetNamespace()
+		eventResource := resourceName
+		if workloadNamespace != resourceNamespace {
+			eventResource = resourceNamespace + "/" + resourceName
+		}
+
 		log.Info(
 			"reloading workload",
 			"workload", decision.Workload.GetName(),
+			"workloadNamespace", workloadNamespace,
 			"kind", decision.Workload.Kind(),
 			"reason", decision.Reason,
 		)
@@ -172,22 +199,24 @@ func (h *ReloadHandler) applyReloads(
 			log.Error(
 				err, "failed to update workload",
 				"workload", decision.Workload.GetName(),
+				"workloadNamespace", workloadNamespace,
 				"kind", decision.Workload.Kind(),
 			)
-			h.EventRecorder.ReloadFailed(decision.Workload.GetObject(), resourceType.Kind(), resourceName, err)
-			h.Collectors.RecordReload(false, resourceNamespace)
+			h.EventRecorder.ReloadFailed(decision.Workload.GetObject(), resourceType.Kind(), eventResource, err)
+			h.Collectors.RecordReload(false, workloadNamespace)
 			h.Collectors.RecordAction(string(decision.Workload.Kind()), "error", actionLatency)
 			h.Collectors.RecordError("update_workload")
 			continue
 		}
 
 		if updated {
-			h.EventRecorder.ReloadSuccess(decision.Workload.GetObject(), resourceType.Kind(), resourceName)
-			h.Collectors.RecordReload(true, resourceNamespace)
+			h.EventRecorder.ReloadSuccess(decision.Workload.GetObject(), resourceType.Kind(), eventResource)
+			h.Collectors.RecordReload(true, workloadNamespace)
 			h.Collectors.RecordAction(string(decision.Workload.Kind()), "success", actionLatency)
 			log.Info(
 				"workload reloaded successfully",
 				"workload", decision.Workload.GetName(),
+				"workloadNamespace", workloadNamespace,
 				"kind", decision.Workload.Kind(),
 			)
 
@@ -195,7 +224,7 @@ func (h *ReloadHandler) applyReloads(
 				ctx, alerting.AlertMessage{
 					WorkloadKind:      string(decision.Workload.Kind()),
 					WorkloadName:      decision.Workload.GetName(),
-					WorkloadNamespace: decision.Workload.GetNamespace(),
+					WorkloadNamespace: workloadNamespace,
 					ResourceKind:      resourceType.Kind(),
 					ResourceName:      resourceName,
 					ResourceNamespace: resourceNamespace,
