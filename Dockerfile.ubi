@@ -1,8 +1,10 @@
 ARG BUILDER_IMAGE
 ARG BASE_IMAGE
 
-# First stage: Build the binary (using the standard Dockerfile as builder)
-FROM --platform=${BUILDPLATFORM} ${BUILDER_IMAGE} AS SRC
+# First stage: the binary, from the standard (distroless) image built for the same platform.
+# No --platform pin: pinning to BUILDPLATFORM copied the build host's binary into every
+# platform (arm64 UBI images shipped an x86-64 binary). Check: scripts/check-image-arch.sh
+FROM ${BUILDER_IMAGE} AS SRC
 
 FROM ${BASE_IMAGE:-registry.access.redhat.com/ubi9/ubi:9.8-1779374378} AS ubi
 ARG TARGETARCH
