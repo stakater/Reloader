@@ -1,0 +1,10 @@
+# Accepted trivy findings. Each entry says why, and expires so it is reviewed again.
+# Applies to `make scan-image` and `make scan-chart` (and the Security scan workflow).
+
+# KSV-0041: the ClusterRole reads Secrets cluster-wide. Reloader must watch Secrets to do its
+# job; installs that need less set watchGlobally=false (namespace-scoped Roles).
+KSV-0041 exp:2027-06-01
+
+# KSV-0014: readOnlyRootFilesystem is not on by default in the chart. Turning it on changes
+# every install, so it is its own change.
+KSV-0014 exp:2027-03-01

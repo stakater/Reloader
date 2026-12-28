@@ -280,7 +280,15 @@ func startReloader(cmd *cobra.Command, args []string) {
 	}
 
 	leadership.SetupLivenessEndpointWithMux(mainMux)
-	logrus.Fatal(http.ListenAndServe(constants.DefaultHttpListenAddr, mainMux))
+	logrus.Fatal(newHTTPServer(constants.DefaultHttpListenAddr, mainMux).ListenAndServe())
+}
+
+// readHeaderTimeout bounds how long a client may take to send request headers (gosec G114).
+const readHeaderTimeout = 10 * time.Second
+
+// newHTTPServer sets no read/write timeout: pprof CPU and trace profiles stream for their whole duration.
+func newHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: readHeaderTimeout}
 }
 
 func newPProfServeMux() *http.ServeMux {
@@ -295,8 +303,7 @@ func newPProfServeMux() *http.ServeMux {
 
 func startPProfServer() {
 	logrus.Infof("Starting pprof server on %s", options.PProfAddr)
-	mux := newPProfServeMux()
-	if err := http.ListenAndServe(options.PProfAddr, mux); err != nil {
+	if err := newHTTPServer(options.PProfAddr, newPProfServeMux()).ListenAndServe(); err != nil {
 		logrus.Errorf("Failed to start pprof server: %v", err)
 	}
 }

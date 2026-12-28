@@ -86,3 +86,28 @@ func TestPProfServerMuxEndpoints(t *testing.T) {
 		})
 	}
 }
+
+// Both servers must bound how long a client may take to send request headers (gosec G114),
+// and must not set read/write timeouts: pprof CPU and trace profiles stream for their whole duration.
+func TestNewHTTPServer(t *testing.T) {
+	tests := []struct {
+		name    string
+		addr    string
+		handler http.Handler
+	}{
+		{name: "main server", addr: ":9090", handler: http.NewServeMux()},
+		{name: "pprof server", addr: ":6060", handler: newPProfServeMux()},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newHTTPServer(tt.addr, tt.handler)
+			assert.Equal(t, tt.addr, srv.Addr)
+			assert.Equal(t, tt.handler, srv.Handler)
+			assert.Equal(t, readHeaderTimeout, srv.ReadHeaderTimeout)
+			assert.Positive(t, srv.ReadHeaderTimeout)
+			assert.Zero(t, srv.ReadTimeout)
+			assert.Zero(t, srv.WriteTimeout)
+		})
+	}
+}

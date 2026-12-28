@@ -1,0 +1,75 @@
+name: Security scan
+
+# Fails a PR on: Go vulnerabilities reachable from Reloader's code (govulncheck), fixable
+# HIGH/CRITICAL vulnerabilities in either image, and HIGH/CRITICAL misconfigurations in the
+# rendered Helm chart (trivy). Accepted findings live in .trivyignore, each with an expiry.
+# Only stakater/actions; trivy and helm are pinned by version (each action verifies the checksum).
+on:
+  pull_request:
+    branches:
+      - master
+      - 'v**'
+
+permissions: {}
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          go-version-file: go.mod
+
+      - name: govulncheck
+        run: make vulncheck
+
+  trivy:
+    name: Trivy (images and chart)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          persist-credentials: false
+
+      - name: Install trivy
+        uses: stakater/actions/setup-trivy@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v0.76.2
+
+      # Same helm as the chart unit tests; pinned so a runner image update cannot change the render.
+      - name: Install helm
+        uses: stakater/actions/setup-helm@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+        with:
+          version: v3.20.2
+
+      - name: Chart misconfigurations
+        run: make scan-chart
+
+      # The image steps run even when the chart scan fails, so one run shows every finding.
+      # amd64 only: enough to scan what the PR changes, without the multi-arch build.
+      # The UBI image is built on top of this PR's image, not the last release.
+      - name: Build images
+        if: ${{ !cancelled() }}
+        run: |
+          docker build -t reloader:scan .
+          docker build -f Dockerfile.ubi --build-arg BUILDER_IMAGE=reloader:scan -t reloader:scan-ubi .
+
+      - name: Image vulnerabilities (distroless)
+        if: ${{ !cancelled() }}
+        run: make scan-image IMG=reloader:scan
+
+      - name: Image vulnerabilities (UBI)
+        if: ${{ !cancelled() }}
+        run: make scan-image IMG=reloader:scan-ubi

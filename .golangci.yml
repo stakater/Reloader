@@ -28,6 +28,9 @@ linters:
     - durationcheck
     - errorlint
 
+    # Security
+    - gosec
+
     # Test framework
     - ginkgolinter
 
@@ -58,6 +61,10 @@ linters:
       - linters:
           - errcheck
         path: _test\.go
+      # Test code: math/rand and exec of helm/kubectl are expected there.
+      - linters:
+          - gosec
+        path: (_test\.go|^test/|^internal/pkg/testutil/)
     paths:
       - third_party$
       - vendor$
