@@ -106,6 +106,7 @@ jobs:
           file: ${{ env.DOCKER_FILE_PATH  }}
           pull: true
           push: true
+          sbom: true
           platforms: linux/amd64,linux/arm,linux/arm64
           tags: |
             ${{ env.DOCKER_IMAGE_REPOSITORY }}:${{ steps.generate_tag.outputs.RELEASE_VERSION }}
@@ -126,6 +127,7 @@ jobs:
           file: ${{ env.DOCKER_UBI_FILE_PATH  }}
           pull: true
           push: true
+          sbom: true
           build-args: |
             BUILDER_IMAGE=${{ env.DOCKER_IMAGE_REPOSITORY }}:${{ steps.generate_tag.outputs.RELEASE_VERSION }}
           platforms: linux/amd64,linux/arm64
@@ -155,6 +157,7 @@ jobs:
           file: ${{ env.DOCKER_FILE_PATH  }}
           pull: true
           push: true
+          sbom: true
           platforms: linux/amd64,linux/arm,linux/arm64
           tags: |
             ${{ env.GHCR_IMAGE_REPOSITORY }}:${{ steps.generate_tag.outputs.RELEASE_VERSION }},${{ env.GHCR_IMAGE_REPOSITORY }}:latest
@@ -175,6 +178,7 @@ jobs:
           file: ${{ env.DOCKER_UBI_FILE_PATH  }}
           pull: true
           push: true
+          sbom: true
           build-args: |
             BUILDER_IMAGE=${{ env.GHCR_IMAGE_REPOSITORY }}:${{ steps.generate_tag.outputs.RELEASE_VERSION }}
           platforms: linux/amd64,linux/arm64
