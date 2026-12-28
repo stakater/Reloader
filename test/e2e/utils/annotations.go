@@ -83,6 +83,10 @@ const (
 	// Value: "true"
 	AnnotationIgnore = "reloader.stakater.com/ignore"
 
+	// AnnotationAllowedNamespaces on a ConfigMap or Secret lets workloads in other
+	// namespaces reference it. Value: comma-separated list of namespaces, or "*"
+	AnnotationAllowedNamespaces = "reloader.stakater.com/allowed-namespaces"
+
 	// ============================================================
 	// Pause/period annotations
 	// ============================================================
@@ -190,6 +194,14 @@ func BuildMatchAnnotation() map[string]string {
 func BuildIgnoreAnnotation() map[string]string {
 	return map[string]string{
 		AnnotationIgnore: AnnotationValueTrue,
+	}
+}
+
+// BuildAllowedNamespacesAnnotation creates an annotation that lets workloads in the given
+// namespaces reference a ConfigMap or Secret.
+func BuildAllowedNamespacesAnnotation(namespaces ...string) map[string]string {
+	return map[string]string{
+		AnnotationAllowedNamespaces: joinNames(namespaces),
 	}
 }
 

@@ -123,7 +123,7 @@ func (r *ResourceReconciler[T]) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 
 	result, err := r.reloadHandler().Process(
-		ctx, change.GetNamespace(), change.GetName(), r.ResourceType,
+		ctx, change.GetNamespace(), change.GetName(), r.ResourceType, r.workloadNamespaceFilter(change),
 		func(workloads []workload.Workload) []reload.ReloadDecision {
 			return r.ReloadService.Process(change, workloads)
 		}, log,
@@ -170,13 +170,15 @@ func (r *ResourceReconciler[T]) handleDelete(
 ) (ctrl.Result, error) {
 	log.Info("handling " + string(r.ResourceType) + " deletion")
 
-	// Create a minimal resource with just name/namespace for the delete event
+	// Create a minimal resource with just name/namespace for the delete event.
+	// Its annotations are gone, so there is no opt-in to check
+	// and only workloads in the resource's own namespace are considered.
 	resource := r.NewResource()
 	resource.SetName(req.Name)
 	resource.SetNamespace(req.Namespace)
 
 	return r.reloadHandler().Process(
-		ctx, req.Namespace, req.Name, r.ResourceType,
+		ctx, req.Namespace, req.Name, r.ResourceType, nil,
 		func(workloads []workload.Workload) []reload.ReloadDecision {
 			return r.ReloadService.Process(r.CreateChange(resource, reload.EventTypeDelete), workloads)
 		}, log,
@@ -205,6 +207,23 @@ func (r *ResourceReconciler[T]) reloadHandler() *ReloadHandler {
 		}
 	}
 	return r.handler
+}
+
+// workloadNamespaceFilter returns the check for namespaces whose workloads may be
+// reloaded by the change, or nil when only the resource's own namespace is affected.
+// The matcher decides whether the resource allows a given workload's namespace; this
+// keeps ignored and unselected namespaces out, and avoids listing every workload when
+// the resource has not opted in.
+func (r *ResourceReconciler[T]) workloadNamespaceFilter(change reload.ResourceChange) func(namespace string) bool {
+	if change.GetAnnotations()[r.Config.Annotations.AllowedNamespaces] == "" {
+		return nil
+	}
+	return func(namespace string) bool {
+		if r.Config.IsNamespaceIgnored(namespace) {
+			return false
+		}
+		return r.NamespaceCache == nil || r.NamespaceCache.Contains(namespace)
+	}
 }
 
 // SetupWithManager sets up the controller with the Manager.

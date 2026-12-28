@@ -57,6 +57,7 @@ test/e2e/
 ├── annotations/    # Annotation behaviors (auto, exclude, search/match)
 ├── flags/          # CLI flag behaviors
 ├── advanced/       # Jobs, multi-container, regex patterns
+├── crossnamespace/ # References to ConfigMaps/Secrets in other namespaces
 ├── csi/            # SecretProviderClass integration
 ├── argo/           # Argo Rollouts (requires CRDs)
 └── utils/          # Shared test utilities and workload adapters

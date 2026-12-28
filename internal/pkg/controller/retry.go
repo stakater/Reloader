@@ -167,7 +167,7 @@ func updateDeploymentWithPause(
 			// Reload anyway, but say why the pause was skipped rather than dropping it silently.
 			logf.FromContext(ctx).Error(
 				err, "ignoring pause-period annotation, reloading without pausing",
-				"workload", wl.GetName(), "namespace", namespace,
+				"workload", wl.GetName(), "namespace", wl.GetNamespace(),
 			)
 		}
 	}

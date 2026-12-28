@@ -145,6 +145,16 @@ These annotations allow you to manually define which ConfigMaps or Secrets shoul
 1. ✅ This is useful in tightly scoped scenarios where config is shared but reloads are only relevant in certain cases.
 1. ✅ Use this when you know exactly which resource(s) matter and want to avoid auto-discovery or searching altogether.
 
+#### Referencing another namespace
+
+To reload on changes to a `ConfigMap` or `Secret` in a different namespace, use `namespace/name`. The `ConfigMap` or `Secret` must also allow the workload's namespace.
+
+| Annotation                                | Applies To   | Description                                                                 |
+|-------------------------------------------|--------------|-----------------------------------------------------------------------------|
+| `secret.reloader.stakater.com/reload: "my-namespace/my-secret"` | Workload | Reloads when the Secret `my-secret` in `my-namespace` changes |
+| `configmap.reloader.stakater.com/reload: "my-namespace/my-config"` | Workload | Reloads when the ConfigMap `my-config` in `my-namespace` changes |
+| `reloader.stakater.com/allowed-namespaces: "my-app-namespace"` | ConfigMap/Secret | Comma-separated namespaces whose workloads may reference this resource, or `"*"` for all |
+
 ### 3. 🎯 Targeted Reload (Match + Search Annotations)
 
 This pattern allows fine-grained reload control — workloads only restart if the Secret/ConfigMap is both:
