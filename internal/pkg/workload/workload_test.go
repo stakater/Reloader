@@ -6,7 +6,10 @@ import (
 	argorolloutv1alpha1 "github.com/argoproj/argo-rollouts/pkg/apis/rollouts/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/stakater/Reloader/internal/pkg/testutil"
 )
@@ -953,6 +956,67 @@ func TestRolloutWorkload_DeepCopy(t *testing.T) {
 	copyAnnotations := copy.(*RolloutWorkload).GetPodTemplateAnnotations()
 	if copyAnnotations["modified"] == "true" {
 		t.Error("DeepCopy should create independent copy")
+	}
+}
+
+func TestRolloutWorkload_Update(t *testing.T) {
+	tests := []struct {
+		name            string
+		strategy        string
+		wantRestartAt   bool
+		wantTemplateEnv bool
+	}{
+		{name: "rollout strategy patches the pod template", strategy: "", wantRestartAt: false, wantTemplateEnv: true},
+		{name: "restart strategy patches only restartAt", strategy: "restart", wantRestartAt: true, wantTemplateEnv: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rollout := &argorolloutv1alpha1.Rollout{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "test",
+					Namespace:   "default",
+					Annotations: map[string]string{testRolloutStrategyAnnotation: tt.strategy},
+				},
+				Spec: argorolloutv1alpha1.RolloutSpec{
+					Template: corev1.PodTemplateSpec{
+						Spec: corev1.PodSpec{
+							Containers: []corev1.Container{{Name: "app", Image: "nginx"}},
+						},
+					},
+				},
+			}
+
+			scheme := runtime.NewScheme()
+			if err := argorolloutv1alpha1.AddToScheme(scheme); err != nil {
+				t.Fatalf("AddToScheme() error = %v", err)
+			}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(rollout.DeepCopy()).Build()
+
+			w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+			containers := w.GetContainers()
+			containers[0].Env = append(containers[0].Env, corev1.EnvVar{Name: "STAKATER_TEST_CONFIGMAP", Value: "hash"})
+			w.SetPodTemplateAnnotation("reloader.stakater.com/last-reloaded-from", "{}")
+
+			if err := w.Update(t.Context(), c); err != nil {
+				t.Fatalf("Update() error = %v", err)
+			}
+
+			var got argorolloutv1alpha1.Rollout
+			if err := c.Get(t.Context(), client.ObjectKeyFromObject(rollout), &got); err != nil {
+				t.Fatalf("Get() error = %v", err)
+			}
+
+			if gotRestartAt := got.Spec.RestartAt != nil; gotRestartAt != tt.wantRestartAt {
+				t.Errorf("restartAt set = %v, want %v", gotRestartAt, tt.wantRestartAt)
+			}
+			if gotEnv := len(got.Spec.Template.Spec.Containers[0].Env) > 0; gotEnv != tt.wantTemplateEnv {
+				t.Errorf("pod template env var set = %v, want %v", gotEnv, tt.wantTemplateEnv)
+			}
+			if gotAnnotation := len(got.Spec.Template.Annotations) > 0; gotAnnotation != tt.wantTemplateEnv {
+				t.Errorf("pod template annotation set = %v, want %v", gotAnnotation, tt.wantTemplateEnv)
+			}
+		})
 	}
 }
 

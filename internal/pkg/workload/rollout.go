@@ -62,9 +62,14 @@ func (w *RolloutWorkload) Update(ctx context.Context, c client.Client) error {
 	strategy := w.getStrategy()
 	switch strategy {
 	case RolloutStrategyRestart:
-		// Set restartAt field to trigger a restart
+		// Patch only the restartAt field. The reload strategy has already
+		// changed the pod template in memory, but sending that change would
+		// make Argo Rollouts roll out a new revision instead of restarting
+		// the pods.
 		restartAt := metav1.NewTime(time.Now())
-		w.Object().Spec.RestartAt = &restartAt
+		restart := w.Original().DeepCopy()
+		restart.Spec.RestartAt = &restartAt
+		return c.Patch(ctx, restart, client.MergeFrom(w.Original()), client.FieldOwner(FieldManager))
 	}
 	return c.Patch(ctx, w.Object(), client.MergeFrom(w.Original()), client.FieldOwner(FieldManager))
 }
