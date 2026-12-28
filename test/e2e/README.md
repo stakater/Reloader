@@ -47,6 +47,7 @@ SKIP_BUILD=true RELOADER_IMAGE=ghcr.io/stakater/reloader:v1.2.0 make e2e
 | `KIND_CLUSTER` | `reloader-e2e`                   | Kind cluster name |
 | `E2E_TIMEOUT` | `45m`                            | Test timeout |
 | `GINKGO_PROCS` | `1`                              | Number of parallel Ginkgo worker processes |
+| `E2E_GINKGO_ARGS` | `./test/e2e/...`              | Packages and filters passed to Ginkgo, e.g. `./test/e2e/core/...` |
 
 ## Test Structure
 
