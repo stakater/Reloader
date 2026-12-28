@@ -27,7 +27,7 @@ jobs:
       - name: Set up Go
         uses: stakater/actions/setup-go@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
-          go-version: '1.26'
+          go-version-file: 'go.mod'
 
       - name: Set up Docker Buildx
         uses: stakater/actions/setup-buildx@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
