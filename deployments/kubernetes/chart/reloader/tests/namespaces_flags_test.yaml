@@ -142,7 +142,7 @@ tests:
         namespaceSelector: "env=test"
     asserts:
       - failedTemplate:
-          errorMessage: "reloader.namespaceSelector is set but reloader.watchGlobally is false; a namespace selector only applies when watching globally. Set reloader.watchGlobally=true, or list the namespaces to watch in reloader.namespaces instead."
+          errorMessage: "reloader.namespaceSelector is set but reloader.watchGlobally is false; a namespace selector only applies when watching globally. Remove reloader.namespaceSelector, or set reloader.watchGlobally=true without reloader.namespaces."
 
   - it: fails to render when namespaceSelector is set with scoped namespaces
     set:
@@ -153,7 +153,7 @@ tests:
         namespaceSelector: "env=test"
     asserts:
       - failedTemplate:
-          errorMessage: "reloader.namespaceSelector is set but reloader.watchGlobally is false; a namespace selector only applies when watching globally. Set reloader.watchGlobally=true, or list the namespaces to watch in reloader.namespaces instead."
+          errorMessage: "reloader.namespaceSelector is set but reloader.watchGlobally is false; a namespace selector only applies when watching globally. Remove reloader.namespaceSelector, or set reloader.watchGlobally=true without reloader.namespaces."
 
   - it: passes the namespace selector when watching globally
     set:
