@@ -14,7 +14,7 @@ on:
 env:
   DOCKER_FILE_PATH: Dockerfile
   DOCKER_UBI_FILE_PATH: Dockerfile.ubi
-  KUBERNETES_VERSION: "1.30.0"
+  KUBERNETES_VERSION: "1.37.3"
   REGISTRY: ghcr.io
   RELOADER_EDITION: oss
 
