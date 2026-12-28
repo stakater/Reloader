@@ -50,9 +50,10 @@ func newTestDeps(t *testing.T, cfg *config.Config, objects ...runtime.Object) te
 		reloadService: reload.NewService(cfg, log),
 		registry: workload.NewRegistry(
 			workload.RegistryOptions{
-				ArgoRolloutsEnabled:       cfg.ArgoRolloutsEnabled,
-				DeploymentConfigEnabled:   cfg.DeploymentConfigEnabled,
-				RolloutStrategyAnnotation: cfg.Annotations.RolloutStrategy,
+				ArgoRolloutsEnabled:        cfg.ArgoRolloutsEnabled,
+				DeploymentConfigEnabled:    cfg.DeploymentConfigEnabled,
+				RolloutStrategyAnnotation:  cfg.Annotations.RolloutStrategy,
+				LastReloadedFromAnnotation: cfg.Annotations.LastReloadedFrom,
 			},
 		),
 		collectors:    &collectors,

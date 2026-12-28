@@ -14,6 +14,9 @@ import (
 // testRolloutStrategyAnnotation is the annotation key used in tests for rollout strategy.
 const testRolloutStrategyAnnotation = "reloader.stakater.com/rollout-strategy"
 
+// testLastReloadedFromAnnotation is the annotation key used in tests for the last reload.
+const testLastReloadedFromAnnotation = "reloader.stakater.com/last-reloaded-from"
+
 // addEnvVar adds an environment variable with a ConfigMapKeyRef or SecretKeyRef to a container.
 func addEnvVarConfigMapRef(containers []corev1.Container, envName, configMapName, key string) {
 	if len(containers) > 0 {
@@ -785,7 +788,7 @@ func TestRolloutWorkload_BasicGetters(t *testing.T) {
 		},
 	}
 
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 
 	if w.Kind() != KindArgoRollout {
 		t.Errorf("Kind() = %v, want %v", w.Kind(), KindArgoRollout)
@@ -818,7 +821,7 @@ func TestRolloutWorkload_PodTemplateAnnotations(t *testing.T) {
 		},
 	}
 
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 
 	// Test get
 	annotations := w.GetPodTemplateAnnotations()
@@ -838,7 +841,7 @@ func TestRolloutWorkload_GetStrategy_Default(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "test"},
 	}
 
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 
 	if w.GetStrategy() != RolloutStrategyRollout {
 		t.Errorf("GetStrategy() = %v, want %v (default)", w.GetStrategy(), RolloutStrategyRollout)
@@ -855,7 +858,7 @@ func TestRolloutWorkload_GetStrategy_Restart(t *testing.T) {
 		},
 	}
 
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 
 	if w.GetStrategy() != RolloutStrategyRestart {
 		t.Errorf("GetStrategy() = %v, want %v", w.GetStrategy(), RolloutStrategyRestart)
@@ -885,7 +888,7 @@ func TestRolloutWorkload_UsesConfigMap_Volume(t *testing.T) {
 		},
 	}
 
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 
 	if !w.UsesConfigMap("rollout-config") {
 		t.Error("Rollout UsesConfigMap should return true for ConfigMap volume")
@@ -920,7 +923,7 @@ func TestRolloutWorkload_UsesSecret_EnvFrom(t *testing.T) {
 		},
 	}
 
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 
 	if !w.UsesSecret("rollout-secret") {
 		t.Error("Rollout UsesSecret should return true for Secret envFrom")
@@ -944,7 +947,7 @@ func TestRolloutWorkload_DeepCopy(t *testing.T) {
 		},
 	}
 
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 	copy := w.DeepCopy()
 
 	// Verify copy is independent
@@ -1786,7 +1789,7 @@ func TestRolloutWorkload_GetRollout(t *testing.T) {
 	rollout := &argorolloutv1alpha1.Rollout{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
 	}
-	w := NewRolloutWorkload(rollout, testRolloutStrategyAnnotation)
+	w := NewRolloutWorkload(rollout, nil, testRolloutStrategyAnnotation, testLastReloadedFromAnnotation)
 
 	if w.GetRollout() != rollout {
 		t.Error("GetRollout should return the underlying Rollout")

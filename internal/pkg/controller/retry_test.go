@@ -4,14 +4,20 @@ import (
 	"context"
 	"testing"
 
+	argorolloutv1alpha1 "github.com/argoproj/argo-rollouts/pkg/apis/rollouts/v1alpha1"
 	"github.com/go-logr/logr/testr"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/stakater/Reloader/internal/pkg/controller"
 	"github.com/stakater/Reloader/internal/pkg/reload"
@@ -284,6 +290,109 @@ func TestUpdateWorkloadWithRetry_NoUpdate(t *testing.T) {
 	}
 	if updated {
 		t.Error("Expected workload NOT to be updated (same hash)")
+	}
+}
+
+// TestUpdateWorkloadWithRetry_Rollout checks that restart sets only restartAt, because changing
+// a pod template starts a new revision, and that the default strategy updates the Deployment in
+// workloadRef and leaves the Rollout alone.
+func TestUpdateWorkloadWithRetry_Rollout(t *testing.T) {
+	tests := []struct {
+		name            string
+		rolloutStrategy string
+		reloadStrategy  config.ReloadStrategy
+		ownTemplate     bool
+		conflict        bool
+	}{
+		{name: "restart", rolloutStrategy: "restart", reloadStrategy: config.ReloadStrategyAnnotations},
+		{name: "restart with env vars", rolloutStrategy: "restart", reloadStrategy: config.ReloadStrategyEnvVars},
+		{name: "restart after a conflict", rolloutStrategy: "restart", reloadStrategy: config.ReloadStrategyAnnotations, conflict: true},
+		{name: "restart with its own template", rolloutStrategy: "restart", reloadStrategy: config.ReloadStrategyAnnotations, ownTemplate: true},
+		{name: "restart with its own template and env vars", rolloutStrategy: "restart", reloadStrategy: config.ReloadStrategyEnvVars, ownTemplate: true},
+		{name: "rollout", rolloutStrategy: "rollout", reloadStrategy: config.ReloadStrategyAnnotations},
+		{name: "rollout with env vars", rolloutStrategy: "rollout", reloadStrategy: config.ReloadStrategyEnvVars},
+		{name: "rollout after a conflict", rolloutStrategy: "rollout", reloadStrategy: config.ReloadStrategyEnvVars, conflict: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := config.NewDefault()
+			cfg.ArgoRolloutsEnabled = true
+			cfg.ReloadStrategy = tt.reloadStrategy
+
+			deployment := testutil.NewDeploymentWithEnvFrom("app", "default", "", "test-secret")
+			rollout := &argorolloutv1alpha1.Rollout{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "app", Namespace: "default",
+					Annotations: map[string]string{cfg.Annotations.RolloutStrategy: tt.rolloutStrategy},
+				},
+			}
+			if tt.ownTemplate {
+				rollout.Spec.Template = *deployment.Spec.Template.DeepCopy()
+			} else {
+				rollout.Spec.WorkloadRef = &argorolloutv1alpha1.ObjectRef{APIVersion: "apps/v1", Kind: "Deployment", Name: "app"}
+			}
+
+			conflict := tt.conflict
+			deps := newTestDeps(t, cfg, rollout.DeepCopy(), deployment.DeepCopy())
+			c := deps.client.WithInterceptorFuncs(interceptor.Funcs{
+				Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					if conflict {
+						conflict = false
+						return apierrors.NewConflict(schema.GroupResource{}, obj.GetName(), nil)
+					}
+					return c.Patch(ctx, obj, patch, opts...)
+				},
+			}).Build()
+
+			for i, change := range []struct {
+				hash string
+				want bool
+			}{
+				{hash: "hash-1", want: true},
+				{hash: "hash-1", want: false},
+				{hash: "hash-2", want: true},
+				{hash: "", want: true}, // deleted
+				{hash: "", want: false},
+			} {
+				workloads, err := deps.registry.ListerFor(workload.KindArgoRollout)(t.Context(), c, "default")
+				if err != nil {
+					t.Fatalf("Failed to list rollouts: %v", err)
+				}
+				updated, err := controller.UpdateWorkloadWithRetry(
+					t.Context(), c, deps.reloadService, nil, workloads[0],
+					"test-secret", matcher.ResourceTypeSecret, "default", change.hash, true,
+				)
+				if err != nil {
+					t.Fatalf("UpdateWorkloadWithRetry failed: %v", err)
+				}
+				if updated != change.want {
+					t.Errorf("Change %d (hash %q): updated = %v, want %v", i, change.hash, updated, change.want)
+				}
+				if i > 0 {
+					continue
+				}
+
+				var gotRollout argorolloutv1alpha1.Rollout
+				if err := c.Get(t.Context(), client.ObjectKeyFromObject(rollout), &gotRollout); err != nil {
+					t.Fatalf("Failed to get rollout: %v", err)
+				}
+				var gotDeployment appsv1.Deployment
+				if err := c.Get(t.Context(), client.ObjectKeyFromObject(deployment), &gotDeployment); err != nil {
+					t.Fatalf("Failed to get deployment: %v", err)
+				}
+				restart := tt.rolloutStrategy == "restart"
+				if got := gotRollout.Spec.RestartAt != nil; got != restart {
+					t.Errorf("restartAt set = %v, want %v", got, restart)
+				}
+				if !equality.Semantic.DeepEqual(gotRollout.Spec.Template, rollout.Spec.Template) {
+					t.Errorf("Rollout pod template changed: %+v", gotRollout.Spec.Template)
+				}
+				if got := !equality.Semantic.DeepEqual(gotDeployment.Spec, deployment.Spec); got == restart {
+					t.Errorf("Deployment changed = %v, want %v", got, !restart)
+				}
+			}
+		})
 	}
 }
 

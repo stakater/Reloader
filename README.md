@@ -210,6 +210,28 @@ metadata:
 
 This setting affects Argo Rollouts behavior, not Argo CD sync settings.
 
+#### Rollouts that use `workloadRef`
+
+Reloader supports Rollouts whose pod template comes from a Deployment through `spec.workloadRef`. Put the annotations on the Rollout:
+
+```yaml
+kind: Rollout
+metadata:
+  annotations:
+    reloader.stakater.com/auto: "true"
+    reloader.stakater.com/rollout-strategy: "restart"
+spec:
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: my-app
+```
+
+- `rollout` updates the pod template of the Deployment, which starts a rollout.
+- `restart` restarts the Rollout's pods and does not change the Deployment.
+
+If the Deployment matches as well, Reloader skips it and only follows the Rollout's strategy. If only the Deployment is annotated, Reloader updates its pod template, which starts a rollout. To opt out of `--auto-reload-all`, annotate the Deployment.
+
 ### 5. ❗ Annotation Behavior Rules & Compatibility
 
 - `reloader.stakater.com/auto` and `reloader.stakater.com/search` **cannot be used together** — the `auto` annotation takes precedence.

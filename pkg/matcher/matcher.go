@@ -16,7 +16,9 @@ import (
 type MatchResult struct {
 	ShouldReload bool
 	AutoReload   bool
-	Reason       string
+	// AutoReloadAll is true when only --auto-reload-all matched, not an annotation.
+	AutoReloadAll bool
+	Reason        string
 	// Errors holds non-fatal problems found while evaluating the annotations, such as
 	// an unparseable regex in a reload annotation. The match still resolves, but the
 	// caller should report these so a typo is not silently ignored.
@@ -91,9 +93,10 @@ func (m *Matcher) classify(input MatchInput, annotations map[string]string, matc
 		}
 	case m.matchesAutoReloadAll(input.ResourceType, annotations):
 		return MatchResult{
-			ShouldReload: true,
-			AutoReload:   true,
-			Reason:       "auto-reload-all enabled",
+			ShouldReload:  true,
+			AutoReload:    true,
+			AutoReloadAll: true,
+			Reason:        "auto-reload-all enabled",
 		}
 	default:
 		return MatchResult{

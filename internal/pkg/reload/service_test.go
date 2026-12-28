@@ -2,8 +2,10 @@ package reload
 
 import (
 	"context"
+	"slices"
 	"testing"
 
+	argorolloutv1alpha1 "github.com/argoproj/argo-rollouts/pkg/apis/rollouts/v1alpha1"
 	"github.com/go-logr/logr/testr"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -1372,6 +1374,72 @@ func TestService_ProcessNilChange(t *testing.T) {
 	decisions := svc.Process(change, workloads)
 	if decisions != nil {
 		t.Errorf("Expected nil decisions for nil change, got %v", decisions)
+	}
+}
+
+// TestService_Process_RolloutWorkloadRef checks that one change reloads a Rollout with a
+// workloadRef once, whichever of the Rollout and its Deployment match.
+func TestService_Process_RolloutWorkloadRef(t *testing.T) {
+	auto := map[string]string{"reloader.stakater.com/auto": "true"}
+	off := map[string]string{"reloader.stakater.com/auto": "false"}
+	exclude := map[string]string{"secrets.exclude.reloader.stakater.com/reload": "test-secret"}
+
+	tests := []struct {
+		name          string
+		rollout       map[string]string
+		deployment    map[string]string
+		autoReloadAll bool
+		want          []workload.Kind
+	}{
+		{name: "Rollout annotated", rollout: auto, want: []workload.Kind{workload.KindArgoRollout}},
+		{name: "Deployment annotated", deployment: auto, want: []workload.Kind{workload.KindDeployment}},
+		{name: "both annotated", rollout: auto, deployment: auto, want: []workload.Kind{workload.KindArgoRollout}},
+		{name: "Rollout annotated with the Deployment opted out", rollout: auto, deployment: off, want: []workload.Kind{workload.KindArgoRollout}},
+		{name: "auto-reload-all", autoReloadAll: true, want: []workload.Kind{workload.KindArgoRollout}},
+		{name: "auto-reload-all with the Rollout opted out", rollout: off, autoReloadAll: true, want: []workload.Kind{workload.KindDeployment}},
+		{name: "auto-reload-all with the Deployment opted out", deployment: off, autoReloadAll: true},
+		{name: "auto-reload-all with the Secret excluded on the Deployment", deployment: exclude, autoReloadAll: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := config.NewDefault()
+			cfg.AutoReloadAll = tt.autoReloadAll
+			svc := NewService(cfg, testr.New(t))
+
+			deploy := testutil.NewDeploymentWithEnvFrom("app", "default", "", "test-secret")
+			deploy.Annotations = tt.deployment
+			other := testutil.NewDeploymentWithEnvFrom("other", "default", "", "test-secret")
+			other.Annotations = auto
+			rollout := &argorolloutv1alpha1.Rollout{
+				ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "default", Annotations: tt.rollout},
+			}
+
+			decisions := FilterDecisions(svc.Process(
+				SecretChange{
+					Secret:    &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "test-secret", Namespace: "default"}},
+					EventType: EventTypeUpdate,
+				},
+				[]workload.Workload{
+					workload.NewDeploymentWorkload(other),
+					workload.NewDeploymentWorkload(deploy),
+					workload.NewRolloutWorkload(rollout, deploy.DeepCopy(), cfg.Annotations.RolloutStrategy, cfg.Annotations.LastReloadedFrom),
+				},
+			))
+
+			var got []workload.Kind
+			for _, d := range decisions {
+				if d.Workload.GetName() == "app" {
+					got = append(got, d.Workload.Kind())
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("Reloaded %v, want %v", got, tt.want)
+			}
+			if len(decisions) != len(tt.want)+1 {
+				t.Errorf("Expected the unrelated Deployment to reload too, got %d decisions", len(decisions))
+			}
+		})
 	}
 }
 

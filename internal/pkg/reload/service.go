@@ -106,6 +106,11 @@ func (s *Service) processResource(
 		}
 
 		matchResult := s.matcher.ShouldReload(input)
+		// Without annotations of its own, a Rollout honors an opt-out on its Deployment.
+		if ref := wl.ReferencedDeployment(); ref != nil && matchResult.AutoReloadAll {
+			input.WorkloadAnnotations = ref.GetAnnotations()
+			matchResult = s.matcher.ShouldReload(input)
+		}
 
 		for _, err := range matchResult.Errors {
 			s.reportAnnotationError(err, wl, resourceNamespace)
@@ -139,7 +144,29 @@ func (s *Service) processResource(
 		)
 	}
 
+	s.skipReferencedDeployments(decisions)
 	return decisions
+}
+
+// skipReferencedDeployments drops the reload of a Deployment when a Rollout that references
+// it is reloaded for the same change. Changing the Deployment as well would start a second
+// reload, and a full rollout even when the Rollout asks for a restart.
+func (s *Service) skipReferencedDeployments(decisions []ReloadDecision) {
+	for _, rollout := range decisions {
+		ref := rollout.Workload.ReferencedDeployment()
+		if ref == nil || !rollout.ShouldReload {
+			continue
+		}
+		for i := range decisions {
+			d := &decisions[i]
+			if d.ShouldReload && d.Workload.Kind() == workload.KindDeployment && d.Workload.GetName() == ref.GetName() {
+				d.ShouldReload = false
+				d.Reason = "reloaded through its Rollout"
+				s.log.Info("skipping reload of Deployment, its Rollout is reloaded instead",
+					"workload", d.Workload.GetName(), "rollout", rollout.Workload.GetName(), "namespace", d.Workload.GetNamespace())
+			}
+		}
+	}
 }
 
 func (s *Service) shouldProcessEvent(eventType EventType) bool {
@@ -177,7 +204,13 @@ func (s *Service) ApplyReload(
 		AutoReload:     autoReload,
 	}
 
-	updated, err := s.strategy.Apply(input)
+	strategy := s.strategy
+	// Pod template changes are not saved here, so track reloads via last-reloaded-from.
+	if wl.RestartsInPlace() {
+		strategy = NewAnnotationStrategy(s.cfg)
+	}
+
+	updated, err := strategy.Apply(input)
 	if err != nil {
 		return false, err
 	}

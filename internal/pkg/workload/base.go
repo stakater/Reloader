@@ -157,6 +157,16 @@ func (b *BaseWorkload[T]) IsSuspended() bool {
 	return false
 }
 
+// ReferencedDeployment returns nil. Only a Rollout can take its pod template from a Deployment.
+func (b *BaseWorkload[T]) ReferencedDeployment() *DeploymentWorkload {
+	return nil
+}
+
+// RestartsInPlace returns false. Only a Rollout can restart without a pod template change.
+func (b *BaseWorkload[T]) RestartsInPlace() bool {
+	return false
+}
+
 func (b *BaseWorkload[T]) GetOwnerReferences() []metav1.OwnerReference {
 	return b.accessor.GetObjectMeta().OwnerReferences
 }
