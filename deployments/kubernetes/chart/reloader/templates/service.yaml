@@ -8,20 +8,12 @@ metadata:
 {{ tpl (toYaml .Values.reloader.service.annotations) . | indent 4 }}
 {{- end }}
   labels:
-{{ include "reloader-labels.chart" . | indent 4 }}
-{{- if .Values.reloader.service.labels }}
-{{ tpl (toYaml .Values.reloader.service.labels) . | indent 4 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" . "labels" (list .Values.reloader.service.labels)) | nindent 4 }}
   name: {{ template "reloader-fullname" . }}
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 spec:
   selector:
-{{- if .Values.reloader.deployment.labels }}
-{{ tpl (toYaml .Values.reloader.deployment.labels) . | indent 4 }}
-{{- end }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 4 }}
-{{- end }}
+{{- include "reloader-merge-labels" (dict "context" . "labels" (list .Values.reloader.matchLabels .Values.reloader.deployment.labels)) | nindent 4 }}
 {{- if .Values.reloader.service.ipFamilyPolicy }}
   ipFamilyPolicy: {{ .Values.reloader.service.ipFamilyPolicy }}
 {{- end }}

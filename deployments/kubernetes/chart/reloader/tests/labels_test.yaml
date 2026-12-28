@@ -1,0 +1,205 @@
+suite: Labels
+
+release:
+  name: rl
+
+capabilities:
+  apiVersions:
+    - monitoring.coreos.com/v1
+
+templates:
+  - podmonitor.yaml
+  - servicemonitor.yaml
+  - clusterrole.yaml
+  - deployment.yaml
+  - networkpolicy.yaml
+  - service.yaml
+
+tests:
+  - it: lets podMonitor.labels override the release label without touching the selector
+    template: podmonitor.yaml
+    set:
+      reloader:
+        podMonitor:
+          enabled: true
+          labels:
+            release: prometheus-kube-stack
+    asserts:
+      - equal:
+          path: metadata.labels.release
+          value: prometheus-kube-stack
+      - equal:
+          path: spec.selector.matchLabels.release
+          value: rl
+
+  - it: lets serviceMonitor.labels override the release label without touching the selector
+    template: servicemonitor.yaml
+    set:
+      reloader:
+        serviceMonitor:
+          enabled: true
+          labels:
+            release: prometheus-kube-stack
+    asserts:
+      - equal:
+          path: metadata.labels.release
+          value: prometheus-kube-stack
+      - equal:
+          path: spec.selector.matchLabels.release
+          value: rl
+
+  - it: keeps the chart default labels
+    template: clusterrole.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.app
+          value: rl-reloader
+      - equal:
+          path: metadata.labels.release
+          value: rl
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: reloader
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: rl
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: Helm
+      - exists:
+          path: metadata.labels["helm.sh/chart"]
+
+  - it: gives object labels precedence over matchLabels
+    template: clusterrole.yaml
+    set:
+      reloader:
+        matchLabels:
+          team: platform
+        rbac:
+          labels:
+            team: sre
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: sre
+
+  - it: renders numbers and booleans as strings
+    template: clusterrole.yaml
+    set:
+      reloader:
+        rbac:
+          labels:
+            cost-center: 1234
+            enabled: true
+    asserts:
+      - equal:
+          path: metadata.labels.cost-center
+          value: "1234"
+      - equal:
+          path: metadata.labels.enabled
+          value: "true"
+
+  - it: renders tpl in label values
+    template: clusterrole.yaml
+    set:
+      reloader:
+        rbac:
+          labels:
+            rel: "{{ .Release.Name }}-x"
+    asserts:
+      - equal:
+          path: metadata.labels.rel
+          value: rl-x
+
+  - it: fails when deployment.labels overrides a selector label
+    template: deployment.yaml
+    set:
+      reloader:
+        deployment:
+          labels:
+            release: something-else
+    asserts:
+      - failedTemplate:
+          errorPattern: 'pod template label "release"'
+
+  - it: fails when deployment.labels conflicts with matchLabels
+    template: deployment.yaml
+    set:
+      reloader:
+        matchLabels:
+          environment: production
+        deployment:
+          labels:
+            environment: staging
+    asserts:
+      - failedTemplate:
+          errorPattern: 'pod template label "environment"'
+
+  - it: allows deployment.labels to repeat a selector label with the same value
+    template: deployment.yaml
+    set:
+      reloader:
+        deployment:
+          labels:
+            release: rl
+            tier: backend
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels.release
+          value: rl
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: backend
+
+  - it: applies matchLabels.release to selector, pod template and metadata
+    template: deployment.yaml
+    set:
+      reloader:
+        matchLabels:
+          release: custom
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app: rl-reloader
+            release: custom
+      - equal:
+          path: spec.template.metadata.labels.release
+          value: custom
+      - equal:
+          path: metadata.labels.release
+          value: custom
+
+  - it: applies matchLabels.release to the NetworkPolicy podSelector
+    template: networkpolicy.yaml
+    set:
+      reloader:
+        netpol:
+          enabled: true
+        matchLabels:
+          release: custom
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app: rl-reloader
+            release: custom
+
+  - it: merges matchLabels and deployment.labels in the Service selector
+    template: service.yaml
+    set:
+      reloader:
+        service:
+          port: 9090
+        matchLabels:
+          tier: frontend
+        deployment:
+          labels:
+            stage: blue
+    asserts:
+      - equal:
+          path: spec.selector.tier
+          value: frontend
+      - equal:
+          path: spec.selector.stage
+          value: blue

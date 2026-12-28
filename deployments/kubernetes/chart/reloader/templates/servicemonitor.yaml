@@ -7,10 +7,7 @@ metadata:
 {{ tpl (toYaml .Values.reloader.serviceMonitor.annotations) . | indent 4 }}
 {{- end }}
   labels:
-{{ include "reloader-labels.chart" . | indent 4 }}
-{{- if .Values.reloader.serviceMonitor.labels }}
-{{ tpl (toYaml .Values.reloader.serviceMonitor.labels) . | indent 4 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" . "labels" (list .Values.reloader.serviceMonitor.labels)) | nindent 4 }}
   name: {{ template "reloader-fullname" . }}
 {{- if .Values.reloader.serviceMonitor.namespace }}
   namespace: {{ tpl .Values.reloader.serviceMonitor.namespace . }}

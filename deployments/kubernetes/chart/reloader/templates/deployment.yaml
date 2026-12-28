@@ -8,13 +8,7 @@ metadata:
 {{ tpl (toYaml .Values.reloader.deployment.annotations) . | indent 4 }}
 {{- end }}
   labels:
-{{ include "reloader-labels.chart" . | indent 4 }}
-{{- if .Values.reloader.deployment.labels }}
-{{ tpl (toYaml .Values.reloader.deployment.labels) . | indent 4 }}
-{{- end }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 4 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" . "labels" (list .Values.reloader.matchLabels .Values.reloader.deployment.labels)) | nindent 4 }}
   name: {{ template "reloader-fullname" . }}
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 spec:
@@ -30,10 +24,7 @@ spec:
 {{- end }}
   selector:
     matchLabels:
-{{ include "reloader-match-labels.chart" . | indent 6 }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 6 }}
-{{- end }}
+    {{- include "reloader-pod-selector-labels.chart" . | nindent 6 }}
   template:
     metadata:
 {{- if .Values.reloader.deployment.pod.annotations }}
@@ -41,13 +32,7 @@ spec:
 {{ tpl (toYaml .Values.reloader.deployment.pod.annotations) . | indent 8 }}
 {{- end }}
       labels:
-{{ include "reloader-labels.chart" . | indent 8 }}
-{{- if .Values.reloader.deployment.labels }}
-{{ tpl (toYaml .Values.reloader.deployment.labels) . | indent 8 }}
-{{- end }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 8 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" . "labels" (list .Values.reloader.matchLabels .Values.reloader.deployment.labels) "selector" true) | nindent 8 }}
     spec:
       {{- if .Values.global.imagePullSecrets }}
       imagePullSecrets:

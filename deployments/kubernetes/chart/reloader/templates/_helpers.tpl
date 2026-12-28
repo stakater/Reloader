@@ -32,15 +32,71 @@ app: {{ template "reloader-fullname" . }}
 release: {{ .Release.Name | quote }}
 {{- end -}}
 
+{{/*
+Merge label maps into YAML "key: value" lines without duplicate keys.
+Later maps override earlier ones. Values are rendered through tpl (root context) and quoted; keys are sorted.
+Input (dict):
+  context: the root context (.) used for tpl
+  base:    optional map of labels with the lowest precedence (used as is, no tpl)
+  labels:  optional list of label maps (may contain nil/empty), lowest to highest precedence
+*/}}
+{{- define "reloader-merge-labels" -}}
+{{- $ctx := .context -}}
+{{- $merged := dict -}}
+{{- with get . "base" -}}
+{{- $merged = mergeOverwrite $merged (deepCopy .) -}}
+{{- end -}}
+{{- range (get . "labels" | default (list)) -}}
+{{- with . -}}
+{{- $merged = mergeOverwrite $merged (tpl (toYaml .) $ctx | fromYaml) -}}
+{{- end -}}
+{{- end -}}
+{{- $lines := list -}}
+{{- range $key, $value := $merged -}}
+{{- $lines = append $lines (printf "%s: %s" $key (ternary "" (toString $value) (kindIs "invalid" $value) | quote)) -}}
+{{- end -}}
+{{- join "\n" $lines -}}
+{{- end -}}
+
+{{/*
+Pod selector labels: app, release and reloader.matchLabels (matchLabels wins).
+Used for the Deployment spec.selector, the NetworkPolicy podSelector and enforced on the pod template.
+Input: the root context (.)
+*/}}
+{{- define "reloader-pod-selector-labels.chart" -}}
+{{- include "reloader-merge-labels" (dict "context" . "base" (include "reloader-match-labels.chart" . | fromYaml) "labels" (list .Values.reloader.matchLabels)) -}}
+{{- end -}}
+
+{{/*
+Common labels for an object. Precedence, lowest to highest: chart defaults < the given label maps.
+Input (dict):
+  context:  the root context (.)
+  labels:   optional list of label maps, lowest to highest precedence
+  selector: optional bool; when true the pod selector labels are enforced and a conflicting
+            user value fails the render (pod template labels)
+*/}}
 {{- define "reloader-labels.chart" -}}
-{{ include "reloader-match-labels.chart" . }}
-app.kubernetes.io/name: {{ template "reloader-name" . }}
-app.kubernetes.io/instance: {{ .Release.Name | quote }}
-helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}"
-chart: "{{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}"
-heritage: {{ .Release.Service | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- $ctx := .context -}}
+{{- $chart := printf "%s-%s" $ctx.Chart.Name ($ctx.Chart.Version | replace "+" "_") -}}
+{{- $defaults := include "reloader-match-labels.chart" $ctx | fromYaml -}}
+{{- $_ := set $defaults "app.kubernetes.io/name" (include "reloader-name" $ctx) -}}
+{{- $_ = set $defaults "app.kubernetes.io/instance" $ctx.Release.Name -}}
+{{- $_ = set $defaults "helm.sh/chart" $chart -}}
+{{- $_ = set $defaults "chart" $chart -}}
+{{- $_ = set $defaults "heritage" $ctx.Release.Service -}}
+{{- $_ = set $defaults "app.kubernetes.io/managed-by" $ctx.Release.Service -}}
+{{- $_ = set $defaults "app.kubernetes.io/version" $ctx.Chart.AppVersion -}}
+{{- $labels := include "reloader-merge-labels" (dict "context" $ctx "base" $defaults "labels" (get . "labels")) | fromYaml -}}
+{{- if get . "selector" -}}
+{{- $selectorLabels := include "reloader-pod-selector-labels.chart" $ctx | fromYaml -}}
+{{- range $key, $value := $selectorLabels -}}
+{{- if and (hasKey $labels $key) (ne (get $labels $key) $value) -}}
+{{- fail (printf "reloader: the pod template label %q is set to %q, but it is a pod selector label with value %q. Selector labels (app, release and reloader.matchLabels) cannot be overridden on the pod template; remove %q from reloader.deployment.labels." $key (get $labels $key) $value $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $labels = mergeOverwrite $labels $selectorLabels -}}
+{{- end -}}
+{{- include "reloader-merge-labels" (dict "context" $ctx "base" $labels) -}}
 {{- end -}}
 
 {{/*

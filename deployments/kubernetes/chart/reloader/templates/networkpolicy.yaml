@@ -5,19 +5,13 @@ metadata:
   annotations:
 {{ include "reloader-helm3.annotations" . | indent 4 }}
   labels:
-{{ include "reloader-labels.chart" . | indent 4 }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 4 }}
-{{- end }}
+{{- include "reloader-labels.chart" (dict "context" . "labels" (list .Values.reloader.matchLabels)) | nindent 4 }}
   name: {{ template "reloader-fullname" . }}
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 spec:
   podSelector:
     matchLabels:
-{{ include "reloader-match-labels.chart" . | indent 6 }}
-{{- if .Values.reloader.matchLabels }}
-{{ tpl (toYaml .Values.reloader.matchLabels) . | indent 6 }}
-{{- end }}
+    {{- include "reloader-pod-selector-labels.chart" . | nindent 6 }}
   policyTypes:
   - Ingress
   - Egress
