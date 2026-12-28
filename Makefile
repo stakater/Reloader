@@ -46,26 +46,11 @@ KUBECTL ?= kubectl
 KUSTOMIZE ?= $(LOCALBIN)/kustomize-$(KUSTOMIZE_VERSION)
 CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen-$(CONTROLLER_TOOLS_VERSION)
 ENVTEST ?= $(LOCALBIN)/setup-envtest-$(ENVTEST_VERSION)
-YQ ?= $(LOCALBIN)/yq
 
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.3.0
 CONTROLLER_TOOLS_VERSION ?= v0.14.0
 ENVTEST_VERSION ?= release-0.17
-
-YQ_VERSION ?= v4.27.5
-YQ_DOWNLOAD_URL = "https://github.com/mikefarah/yq/releases/download/$(YQ_VERSION)/yq_$(OS)_$(ARCH)"
-
-.PHONY: yq
-yq: $(YQ) ## Download YQ locally if needed
-$(YQ):
-	@test -d $(LOCALBIN) || mkdir -p $(LOCALBIN)
-	@curl --retry 3 -fsSL $(YQ_DOWNLOAD_URL) -o $(YQ) || { \
-		echo "Failed to download yq from $(YQ_DOWNLOAD_URL). Please check the URL and your network connection."; \
-		exit 1; \
-	}
-	@chmod +x $(YQ)
-	@echo "yq downloaded successfully to $(YQ)."
 
 .PHONY: kustomize
 kustomize: $(KUSTOMIZE) ## Download kustomize locally if necessary.
@@ -237,18 +222,6 @@ k8s-manifests: ## Generate k8s manifests using Kustomize from 'manifests' folder
 .PHONY: update-manifests-version
 update-manifests-version: ## Generate k8s manifests using Kustomize from 'manifests' folder
 	sed -i 's/image:.*/image: \"ghcr.io\/stakater\/reloader:v$(VERSION)"/g' deployments/kubernetes/manifests/deployment.yaml
-
-YQ_VERSION = v4.42.1
-YQ_BIN = $(shell pwd)/yq
-CURRENT_ARCH := $(shell uname -m | sed 's/x86_64/amd64/' | sed 's/aarch64/arm64/')
-
-YQ_DOWNLOAD_URL = "https://github.com/mikefarah/yq/releases/download/$(YQ_VERSION)/yq_linux_$(CURRENT_ARCH)"
-
-yq-install:
-	@echo "Downloading yq $(YQ_VERSION) for linux/$(CURRENT_ARCH)"
-	@curl -sL $(YQ_DOWNLOAD_URL) -o $(YQ_BIN)
-	@chmod +x $(YQ_BIN)
-	@echo "yq $(YQ_VERSION) installed at $(YQ_BIN)"
 
 # =============================================================================
 # Load Testing
