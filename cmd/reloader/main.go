@@ -7,6 +7,7 @@ import (
 	_ "net/http/pprof" //nolint:gosec // G108: served only by the opt-in pprof server (EnablePProf)
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -187,7 +188,7 @@ func run(cmd *cobra.Command, args []string) error {
 func configureLogging(logFormat, logLevel string) (logr.Logger, error) {
 	// Parse log level
 	var level zerolog.Level
-	switch logLevel {
+	switch strings.ToLower(logLevel) {
 	case "trace":
 		level = zerolog.TraceLevel
 	case "debug":
@@ -198,6 +199,10 @@ func configureLogging(logFormat, logLevel string) (logr.Logger, error) {
 		level = zerolog.WarnLevel
 	case "error":
 		level = zerolog.ErrorLevel
+	case "fatal":
+		level = zerolog.FatalLevel
+	case "panic":
+		level = zerolog.PanicLevel
 	default:
 		return logr.Logger{}, fmt.Errorf("unsupported log level: %q", logLevel)
 	}
