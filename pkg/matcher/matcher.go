@@ -7,6 +7,7 @@ package matcher
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/stakater/Reloader/pkg/config"
@@ -238,25 +239,33 @@ func (m *Matcher) matchesAutoAnnotation(resourceType ResourceType, annotations m
 		return false
 	}
 
-	if annotations[m.cfg.Annotations.Auto] == "true" {
+	if isTrue(annotations[m.cfg.Annotations.Auto]) {
 		return true
 	}
 
 	typedAutoAnn := m.getTypedAutoAnnotation(resourceType)
-	return annotations[typedAutoAnn] == "true"
+	return isTrue(annotations[typedAutoAnn])
 }
 
+// isTrue accepts the same values as v1, for example "True" and "1".
+func isTrue(value string) bool {
+	enabled, _ := strconv.ParseBool(value)
+	return enabled
+}
+
+// matchesAutoReloadAll is checked after matchesAutoAnnotation, so any auto annotation
+// that is still set here isn't true and opts out, as in v1.
 func (m *Matcher) matchesAutoReloadAll(resourceType ResourceType, annotations map[string]string) bool {
 	if !m.cfg.AutoReloadAll {
 		return false
 	}
 
 	if annotations != nil {
-		if annotations[m.cfg.Annotations.Auto] == "false" {
+		if annotations[m.cfg.Annotations.Auto] != "" {
 			return false
 		}
 		typedAutoAnn := m.getTypedAutoAnnotation(resourceType)
-		if annotations[typedAutoAnn] == "false" {
+		if annotations[typedAutoAnn] != "" {
 			return false
 		}
 	}
