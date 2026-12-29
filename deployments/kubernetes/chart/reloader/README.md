@@ -48,6 +48,7 @@ helm uninstall {{RELEASE_NAME}} -n {{NAMESPACE}}
 | ------------------ | ---------------------------------------- | ------ | ----------------- |
 | `nameOverride`     | replace the name of the chart            | string | `""`              |
 | `fullnameOverride` | replace the generated name               | string | `""`              |
+| `extraObjects`     | Additional Kubernetes objects rendered with Helm's `tpl` function | array | `[]` |
 | `image`            | Set container image name, tag and policy. `image.tag` defaults to the chart `appVersion` when empty | map    | `see values.yaml` |
 
 ### Core Reloader Parameters
@@ -128,6 +129,23 @@ helm uninstall {{RELEASE_NAME}} -n {{NAMESPACE}}
 | `reloader.webhookUrl`                  | Add webhook to Reloader                                         | string  | `""`    |
 
 ## ⚙️ Helm Chart Configuration Notes
+
+### Extra objects
+
+Use `extraObjects` to deploy additional Kubernetes resources with Reloader.
+Each entry renders as a separate manifest and can reference the release and chart values.
+Only use trusted values because Helm evaluates template expressions in each object.
+
+```yaml
+extraObjects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: "{{ .Release.Name }}-config"
+      namespace: "{{ .Release.Namespace }}"
+    data:
+      strategy: "{{ .Values.reloader.reloadStrategy }}"
+```
 
 ### Selector Behavior
 - Both `namespaceSelector` & `resourceLabelSelector` can be used together
