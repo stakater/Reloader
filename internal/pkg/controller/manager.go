@@ -23,6 +23,7 @@ import (
 	"github.com/stakater/Reloader/internal/pkg/reload"
 	"github.com/stakater/Reloader/internal/pkg/webhook"
 	"github.com/stakater/Reloader/internal/pkg/workload"
+	"github.com/stakater/Reloader/internal/pkg/workload/strimzipodset"
 	"github.com/stakater/Reloader/pkg/config"
 )
 
@@ -33,9 +34,12 @@ func init() {
 }
 
 // AddOptionalSchemes adds optional workload/resource type schemes if enabled.
-func AddOptionalSchemes(argoRolloutsEnabled, deploymentConfigEnabled, csiEnabled bool) {
+func AddOptionalSchemes(argoRolloutsEnabled, strimziPodSetEnabled, deploymentConfigEnabled, csiEnabled bool) {
 	if argoRolloutsEnabled {
 		utilruntime.Must(argorolloutsv1alpha1.AddToScheme(runtimeScheme))
+	}
+	if strimziPodSetEnabled {
+		utilruntime.Must(strimzipodset.AddToScheme(runtimeScheme))
 	}
 	if deploymentConfigEnabled {
 		utilruntime.Must(openshiftv1.AddToScheme(runtimeScheme))
@@ -133,6 +137,7 @@ func SetupReconcilers(mgr ctrl.Manager, cfg *config.Config, log logr.Logger, col
 	registry := workload.NewRegistry(
 		workload.RegistryOptions{
 			ArgoRolloutsEnabled:       cfg.ArgoRolloutsEnabled,
+			StrimziPodSetEnabled:      cfg.StrimziPodSetEnabled,
 			DeploymentConfigEnabled:   cfg.DeploymentConfigEnabled,
 			RolloutStrategyAnnotation: cfg.Annotations.RolloutStrategy,
 		},

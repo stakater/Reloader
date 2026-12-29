@@ -167,6 +167,17 @@ func (s *Service) ApplyReload(
 ) (bool, error) {
 	container := s.findTargetContainer(wl, resourceName, resourceType, autoReload)
 
+	// A Strimzi PodSet only rolls when its own annotation is set, so the change
+	// is recorded there. The env-var strategy writes into the pod template,
+	// which the operator ignores, and it needs a container to write into.
+	strategy := s.strategy
+	if wl.Kind() == workload.KindStrimziPodSet {
+		strategy = NewAnnotationStrategy(s.cfg)
+		if container == nil {
+			container = &corev1.Container{}
+		}
+	}
+
 	input := StrategyInput{
 		ResourceName:   resourceName,
 		ResourceType:   resourceType,
@@ -177,7 +188,7 @@ func (s *Service) ApplyReload(
 		AutoReload:     autoReload,
 	}
 
-	updated, err := s.strategy.Apply(input)
+	updated, err := strategy.Apply(input)
 	if err != nil {
 		return false, err
 	}

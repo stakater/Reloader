@@ -33,7 +33,7 @@ func TestAddOptionalSchemesRegistersCSI(t *testing.T) {
 	runtimeScheme = runtime.NewScheme()
 	utilruntime.Must(clientgoscheme.AddToScheme(runtimeScheme))
 
-	AddOptionalSchemes(false, false, true)
+	AddOptionalSchemes(false, false, false, true)
 
 	gvk := schema.GroupVersionKind{
 		Group:   "secrets-store.csi.x-k8s.io",

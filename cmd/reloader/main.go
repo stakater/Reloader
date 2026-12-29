@@ -134,7 +134,7 @@ func run(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	controller.AddOptionalSchemes(cfg.ArgoRolloutsEnabled, cfg.DeploymentConfigEnabled, cfg.CSIIntegrationEnabled)
+	controller.AddOptionalSchemes(cfg.ArgoRolloutsEnabled, cfg.StrimziPodSetEnabled, cfg.DeploymentConfigEnabled, cfg.CSIIntegrationEnabled)
 
 	mgr, err := controller.NewManager(
 		controller.ManagerOptions{

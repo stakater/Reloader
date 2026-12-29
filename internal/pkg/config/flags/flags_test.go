@@ -29,6 +29,7 @@ func TestBindFlags(t *testing.T) {
 		"auto-reload-all",
 		"reload-strategy",
 		"is-Argo-Rollouts",
+		"enable-strimzipodset",
 		"is-openshift",
 		"enable-csi-integration",
 		"reload-on-create",

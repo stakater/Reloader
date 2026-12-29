@@ -10,6 +10,8 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/stakater/Reloader/internal/pkg/workload/strimzipodset"
 )
 
 // WorkloadLister is a function that lists workloads of a specific kind.
@@ -18,6 +20,7 @@ type WorkloadLister func(ctx context.Context, c client.Client, namespace string)
 // RegistryOptions configures the workload registry.
 type RegistryOptions struct {
 	ArgoRolloutsEnabled       bool
+	StrimziPodSetEnabled      bool
 	DeploymentConfigEnabled   bool
 	RolloutStrategyAnnotation string
 }
@@ -25,6 +28,7 @@ type RegistryOptions struct {
 // Registry provides factory methods for creating Workload instances.
 type Registry struct {
 	argoRolloutsEnabled       bool
+	strimziPodSetEnabled      bool
 	deploymentConfigEnabled   bool
 	rolloutStrategyAnnotation string
 	listers                   map[Kind]WorkloadLister
@@ -34,6 +38,7 @@ type Registry struct {
 func NewRegistry(opts RegistryOptions) *Registry {
 	r := &Registry{
 		argoRolloutsEnabled:       opts.ArgoRolloutsEnabled,
+		strimziPodSetEnabled:      opts.StrimziPodSetEnabled,
 		deploymentConfigEnabled:   opts.DeploymentConfigEnabled,
 		rolloutStrategyAnnotation: opts.RolloutStrategyAnnotation,
 		listers: map[Kind]WorkloadLister{
@@ -62,6 +67,9 @@ func NewRegistry(opts RegistryOptions) *Registry {
 	if opts.DeploymentConfigEnabled {
 		r.listers[KindDeploymentConfig] = listDeploymentConfigs
 	}
+	if opts.StrimziPodSetEnabled {
+		r.listers[KindStrimziPodSet] = listStrimziPodSets
+	}
 	return r
 }
 
@@ -85,6 +93,9 @@ func (r *Registry) SupportedKinds() []Kind {
 	if r.deploymentConfigEnabled {
 		kinds = append(kinds, KindDeploymentConfig)
 	}
+	if r.strimziPodSetEnabled {
+		kinds = append(kinds, KindStrimziPodSet)
+	}
 	return kinds
 }
 
@@ -106,6 +117,11 @@ func (r *Registry) FromObject(obj client.Object) (Workload, error) {
 			return nil, fmt.Errorf("argo Rollouts support is not enabled")
 		}
 		return NewRolloutWorkload(o, r.rolloutStrategyAnnotation), nil
+	case *strimzipodset.PodSet:
+		if !r.strimziPodSetEnabled {
+			return nil, fmt.Errorf("strimzi PodSet support is not enabled")
+		}
+		return NewStrimziPodSetWorkload(o), nil
 	case *openshiftv1.DeploymentConfig:
 		if !r.deploymentConfigEnabled {
 			return nil, fmt.Errorf("openShift DeploymentConfig support is not enabled")
@@ -133,6 +149,8 @@ var kindAliases = map[string]Kind{
 	"cronjobs":          KindCronJob,
 	"deploymentconfig":  KindDeploymentConfig,
 	"deploymentconfigs": KindDeploymentConfig,
+	"strimzipodset":     KindStrimziPodSet,
+	"strimzipodsets":    KindStrimziPodSet,
 }
 
 // KindFromString converts a string to a Kind.
@@ -141,4 +159,16 @@ func KindFromString(s string) (Kind, error) {
 		return k, nil
 	}
 	return "", fmt.Errorf("unknown workload kind: %s", s)
+}
+
+func listStrimziPodSets(ctx context.Context, c client.Client, namespace string) ([]Workload, error) {
+	var list strimzipodset.PodSetList
+	if err := c.List(ctx, &list, client.InNamespace(namespace)); err != nil {
+		return nil, err
+	}
+	result := make([]Workload, len(list.Items))
+	for i := range list.Items {
+		result[i] = NewStrimziPodSetWorkload(&list.Items[i])
+	}
+	return result, nil
 }

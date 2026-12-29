@@ -383,6 +383,7 @@ These flags let you customize Reloader's behavior globally, at the Reloader cont
 | `--reload-on-delete=true` | Reload workloads when a watched ConfigMap or Secret is deleted |
 | `--auto-reload-all=true` | Automatically reload all workloads unless opted out (`auto: "false"`) |
 | `--reload-strategy=env-vars` | Strategy to use for triggering reload (`env-vars` or `annotations`) |
+| `--enable-strimzipodset=true` | Watch Strimzi PodSets (`core.strimzi.io/v1beta2`) and ask the operator to roll them when a referenced Secret or ConfigMap changes. Off unless set, because the CRD is not on every cluster |
 | `--log-format=json` | Enable JSON-formatted logs for better machine readability |
 
 ##### Reload Strategies
@@ -395,6 +396,7 @@ Reloader supports multiple strategies for triggering rolling updates when a watc
 | `annotations` | Adds a `reloader.stakater.com/last-reloaded-from` annotation to the pod template metadata. Ideal for GitOps tools like ArgoCD, as it avoids triggering unwanted sync diffs. |
 
 - The `env-vars` strategy is the default and works in most setups.
+- A Strimzi PodSet ignores both: it only rolls when annotated `strimzi.io/manual-rolling-update=true`. With `--enable-strimzipodset`, Reloader sets that annotation and records the reload on the PodSet itself.
 - The `annotations` strategy is preferred in **GitOps environments** to prevent config drift in tools like ArgoCD or Flux.
 - In `annotations` mode, a `ConfigMap` or `Secret` that is deleted and re-created will still trigger a reload (since previous state is not tracked).
 

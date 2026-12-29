@@ -29,6 +29,7 @@ const (
 	KindJob              Kind = "Job"
 	KindCronJob          Kind = "CronJob"
 	KindDeploymentConfig Kind = "DeploymentConfig"
+	KindStrimziPodSet    Kind = "StrimziPodSet"
 )
 
 // UpdateStrategy defines how a workload should be updated.

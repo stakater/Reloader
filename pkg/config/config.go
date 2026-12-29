@@ -26,10 +26,13 @@ const (
 
 // Config holds all configuration for Reloader.
 type Config struct {
-	Annotations             AnnotationConfig    `json:"annotations"`
-	AutoReloadAll           bool                `json:"autoReloadAll"`
-	ReloadStrategy          ReloadStrategy      `json:"reloadStrategy"`
-	ArgoRolloutsEnabled     bool                `json:"argoRolloutsEnabled"`
+	Annotations         AnnotationConfig `json:"annotations"`
+	AutoReloadAll       bool             `json:"autoReloadAll"`
+	ReloadStrategy      ReloadStrategy   `json:"reloadStrategy"`
+	ArgoRolloutsEnabled bool             `json:"argoRolloutsEnabled"`
+	// StrimziPodSetEnabled watches Strimzi PodSets. Off by default, because a
+	// cluster without the CRD would fail to start the watch.
+	StrimziPodSetEnabled    bool                `json:"strimziPodSetEnabled"`
 	ArgoRolloutStrategy     ArgoRolloutStrategy `json:"argoRolloutStrategy"`
 	DeploymentConfigEnabled bool                `json:"deploymentConfigEnabled"`
 	CSIIntegrationEnabled   bool                `json:"csiIntegrationEnabled"`
@@ -110,6 +113,7 @@ func NewDefault() *Config {
 		AutoReloadAll:           false,
 		ReloadStrategy:          ReloadStrategyEnvVars,
 		ArgoRolloutsEnabled:     false,
+		StrimziPodSetEnabled:    false,
 		ArgoRolloutStrategy:     ArgoRolloutStrategyRollout,
 		DeploymentConfigEnabled: false,
 		CSIIntegrationEnabled:   false,
