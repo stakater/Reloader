@@ -81,6 +81,12 @@ func (h *PauseHandler) ApplyPause(wl workload.Workload) error {
 
 	deploy := deployWl.GetDeployment()
 
+	// Leave an existing pause alone: a user's pause must not be taken over and later
+	// resumed, and Reloader's own pause keeps its original deadline.
+	if deploy.Spec.Paused {
+		return nil
+	}
+
 	deploy.Spec.Paused = true
 
 	if deploy.Annotations == nil {

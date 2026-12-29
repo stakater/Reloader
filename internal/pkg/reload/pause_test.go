@@ -200,6 +200,31 @@ func TestPauseHandler_ApplyPause(t *testing.T) {
 	}
 }
 
+func TestPauseHandler_ApplyPause_AlreadyPaused(t *testing.T) {
+	cfg := config.NewDefault()
+	handler := NewPauseHandler(cfg)
+
+	for name, pausedAt := range map[string]string{
+		"by a user":   "",
+		"by Reloader": time.Now().Add(-time.Minute).UTC().Format(time.RFC3339),
+	} {
+		t.Run(name, func(t *testing.T) {
+			deploy := &appsv1.Deployment{Spec: appsv1.DeploymentSpec{Paused: true}}
+			if pausedAt != "" {
+				deploy.Annotations = map[string]string{cfg.Annotations.PausedAt: pausedAt}
+			}
+
+			if err := handler.ApplyPause(workload.NewDeploymentWorkload(deploy)); err != nil {
+				t.Fatalf("ApplyPause() error = %v", err)
+			}
+
+			if got := deploy.Annotations[cfg.Annotations.PausedAt]; got != pausedAt {
+				t.Errorf("paused-at = %q, want %q", got, pausedAt)
+			}
+		})
+	}
+}
+
 func TestPauseHandler_CheckPauseExpired(t *testing.T) {
 	cfg := config.NewDefault()
 	handler := NewPauseHandler(cfg)
