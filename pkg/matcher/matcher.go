@@ -54,7 +54,7 @@ func (m *Matcher) ShouldReload(input MatchInput) MatchResult {
 
 	annotations := m.selectAnnotations(input)
 
-	if m.isResourceExcluded(input.ResourceName, input.ResourceType, annotations) {
+	if m.isResourceExcluded(input.ResourceName, input.ResourceType, input.WorkloadAnnotations, annotations) {
 		return MatchResult{
 			ShouldReload: false,
 			Reason:       "resource is in exclude list",
@@ -146,11 +146,9 @@ func (m *Matcher) hasRelevantAnnotations(annotations map[string]string, resource
 	return false
 }
 
-func (m *Matcher) isResourceExcluded(resourceName string, resourceType ResourceType, annotations map[string]string) bool {
-	if annotations == nil {
-		return false
-	}
-
+// isResourceExcluded reads the exclude annotation from the workload when it is set
+// there, even if the other annotations were selected from the pod template.
+func (m *Matcher) isResourceExcluded(resourceName string, resourceType ResourceType, workloadAnnotations, selected map[string]string) bool {
 	var excludeAnn string
 	switch resourceType {
 	case ResourceTypeConfigMap:
@@ -161,8 +159,11 @@ func (m *Matcher) isResourceExcluded(resourceName string, resourceType ResourceT
 		excludeAnn = m.cfg.Annotations.SecretProviderClassExclude
 	}
 
-	excludeList, ok := annotations[excludeAnn]
-	if !ok || excludeList == "" {
+	excludeList, ok := workloadAnnotations[excludeAnn]
+	if !ok {
+		excludeList = selected[excludeAnn]
+	}
+	if excludeList == "" {
 		return false
 	}
 
