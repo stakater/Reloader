@@ -593,3 +593,38 @@ func TestMatcher_InvalidRegexIsReported(t *testing.T) {
 		},
 	)
 }
+
+// An exclude annotation on the workload refines an auto annotation on the pod
+// template, as it did in v1.
+func TestMatcher_ShouldReload_ExcludeOnWorkloadAutoOnPodTemplate(t *testing.T) {
+	cfg := config.NewDefault()
+	m := NewMatcher(cfg)
+
+	tests := []struct {
+		resourceType ResourceType
+		exclude      string
+	}{
+		{ResourceTypeConfigMap, cfg.Annotations.ConfigmapExclude},
+		{ResourceTypeSecret, cfg.Annotations.SecretExclude},
+		{ResourceTypeSecretProviderClass, cfg.Annotations.SecretProviderClassExclude},
+	}
+
+	for _, tt := range tests {
+		t.Run(string(tt.resourceType), func(t *testing.T) {
+			input := MatchInput{
+				ResourceName:        "excluded",
+				ResourceType:        tt.resourceType,
+				WorkloadAnnotations: map[string]string{tt.exclude: "excluded"},
+				PodAnnotations:      map[string]string{cfg.Annotations.Auto: "true"},
+			}
+			if m.ShouldReload(input).ShouldReload {
+				t.Error("ShouldReload = true for an excluded resource, want false")
+			}
+
+			input.ResourceName = "other"
+			if !m.ShouldReload(input).ShouldReload {
+				t.Error("ShouldReload = false for a resource that is not excluded, want true")
+			}
+		})
+	}
+}
