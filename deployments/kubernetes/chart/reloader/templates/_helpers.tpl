@@ -269,6 +269,18 @@ the rule set is defined once. Expects the root context ($) as its argument.
       - update
       - patch
 {{- end }}
+{{- if and (.Capabilities.APIVersions.Has "core.strimzi.io/v1beta2") (.Values.reloader.strimziPodSet) }}
+  - apiGroups:
+      - "core.strimzi.io"
+    resources:
+      - strimzipodsets
+    verbs:
+      - list
+      - get
+      - watch
+      - update
+      - patch
+{{- end }}
   - apiGroups:
       - "apps"
     resources:

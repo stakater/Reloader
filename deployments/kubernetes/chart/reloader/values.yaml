@@ -67,6 +67,9 @@ enterprise:
 reloader:
   autoReloadAll: false
   isArgoRollouts: false
+  # Watch Strimzi PodSets and roll them when a referenced Secret or ConfigMap
+  # changes. Off by default; the CRD is not installed on every cluster.
+  strimziPodSet: false
   isOpenshift: false
   ignoreSecrets: false
   ignoreConfigMaps: false

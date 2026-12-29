@@ -44,6 +44,12 @@ func BindFlags(fs *pflag.FlagSet, cfg *config.Config) {
 		"Enable Argo Rollouts support (true/false)",
 	)
 
+	// Strimzi PodSets. Off unless asked: the CRD is not on every cluster.
+	fs.String(
+		"enable-strimzipodset", "false",
+		"Enable Strimzi PodSet support (true/false)",
+	)
+
 	// OpenShift DeploymentConfig
 	fs.String(
 		"is-openshift", "",
@@ -287,6 +293,7 @@ func ApplyFlags(cfg *config.Config, log logr.Logger) error {
 
 	// Boolean string flags (legacy format: "true"/"false" strings)
 	cfg.ArgoRolloutsEnabled = parseBoolString(v.GetString("is-Argo-Rollouts"))
+	cfg.StrimziPodSetEnabled = parseBoolString(v.GetString("enable-strimzipodset"))
 	cfg.ReloadOnCreate = parseBoolString(v.GetString("reload-on-create"))
 	cfg.ReloadOnDelete = parseBoolString(v.GetString("reload-on-delete"))
 
