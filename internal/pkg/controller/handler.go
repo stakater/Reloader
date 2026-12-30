@@ -2,13 +2,17 @@ package controller
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/go-logr/logr"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/stakater/Reloader/internal/pkg/alerting"
 	"github.com/stakater/Reloader/internal/pkg/events"
@@ -29,11 +33,27 @@ type ReloadHandler struct {
 	EventRecorder *events.Recorder
 	Alerter       alerting.Alerter
 	PauseHandler  *reload.PauseHandler
+
+	// failed holds, per reconcile request, the workloads that could not be updated and are
+	// waiting for a retry. It needs no lock: a controller runs one reconcile at a time.
+	failed map[types.NamespacedName]failedReloads
+}
+
+// failedReloads lists the workloads that were not updated for one version of a resource.
+type failedReloads struct {
+	hash      string
+	workloads map[workloadKey]struct{}
+}
+
+type workloadKey struct {
+	kind workload.Kind
+	name string
 }
 
 // Process handles the reload workflow: list workloads, get decisions, webhook or apply.
 func (h *ReloadHandler) Process(
 	ctx context.Context,
+	request types.NamespacedName,
 	namespace, resourceName string,
 	resourceType matcher.ResourceType,
 	getDecisions func([]workload.Workload) []reload.ReloadDecision,
@@ -56,7 +76,7 @@ func (h *ReloadHandler) Process(
 
 	all := getDecisions(workloads)
 	suspended := slices.ContainsFunc(all, func(d reload.ReloadDecision) bool { return d.Suspended })
-	decisions := reload.FilterDecisions(all)
+	decisions := h.onlyFailed(request, reload.FilterDecisions(all))
 
 	matchedByKind := make(map[string]int)
 	for _, d := range decisions {
@@ -79,8 +99,26 @@ func (h *ReloadHandler) Process(
 		return h.sendWebhook(ctx, resourceName, namespace, resourceType, decisions, log)
 	}
 
-	h.applyReloads(ctx, resourceName, namespace, resourceType, decisions, log)
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, h.applyReloads(ctx, request, resourceName, namespace, resourceType, decisions, log)
+}
+
+// onlyFailed narrows the decisions to the workloads that still need this version of the resource
+// when an earlier attempt updated only some of them. The others must not be reloaded again: a
+// CronJob would start another Job, and a cached Deployment may not show its reload yet.
+func (h *ReloadHandler) onlyFailed(request types.NamespacedName, decisions []reload.ReloadDecision) []reload.ReloadDecision {
+	failed, ok := h.failed[request]
+	if !ok {
+		return decisions
+	}
+	return slices.DeleteFunc(decisions, func(d reload.ReloadDecision) bool {
+		_, retry := failed.workloads[workloadKey{d.Workload.Kind(), d.Workload.GetName()}]
+		return d.Hash == failed.hash && !retry
+	})
+}
+
+// forget drops the workloads waiting for a retry of the request.
+func (h *ReloadHandler) forget(request types.NamespacedName) {
+	delete(h.failed, request)
 }
 
 func (h *ReloadHandler) sendWebhook(
@@ -134,13 +172,18 @@ func (h *ReloadHandler) sendWebhook(
 	return ctrl.Result{}, nil
 }
 
+// applyReloads updates every workload and returns the errors worth a retry.
 func (h *ReloadHandler) applyReloads(
 	ctx context.Context,
+	request types.NamespacedName,
 	resourceName, resourceNamespace string,
 	resourceType matcher.ResourceType,
 	decisions []reload.ReloadDecision,
 	log logr.Logger,
-) {
+) error {
+	h.forget(request)
+	var errs []error
+
 	// Carry this reconcile's logger, and the resource context it already holds, into
 	// the update helpers rather than letting them pick up the manager's own logger.
 	ctx = logf.IntoContext(ctx, log)
@@ -178,6 +221,10 @@ func (h *ReloadHandler) applyReloads(
 			h.Collectors.RecordReload(false, resourceNamespace)
 			h.Collectors.RecordAction(string(decision.Workload.Kind()), "error", actionLatency)
 			h.Collectors.RecordError("update_workload")
+			if !errors.Is(err, reconcile.TerminalError(nil)) {
+				h.addFailed(request, decision)
+				errs = append(errs, fmt.Errorf("%s %s: %w", decision.Workload.Kind(), decision.Workload.GetName(), err))
+			}
 			continue
 		}
 
@@ -208,4 +255,18 @@ func (h *ReloadHandler) applyReloads(
 			h.Collectors.RecordAction(string(decision.Workload.Kind()), "no_change", actionLatency)
 		}
 	}
+
+	return errors.Join(errs...)
+}
+
+func (h *ReloadHandler) addFailed(request types.NamespacedName, decision reload.ReloadDecision) {
+	if h.failed == nil {
+		h.failed = make(map[types.NamespacedName]failedReloads)
+	}
+	failed, ok := h.failed[request]
+	if !ok {
+		failed = failedReloads{hash: decision.Hash, workloads: make(map[workloadKey]struct{})}
+		h.failed[request] = failed
+	}
+	failed.workloads[workloadKey{decision.Workload.Kind(), decision.Workload.GetName()}] = struct{}{}
 }
