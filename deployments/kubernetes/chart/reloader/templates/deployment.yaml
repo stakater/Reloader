@@ -94,13 +94,12 @@ spec:
       {{- $tag := tpl (.Values.image.tag | default .Chart.AppVersion | toString) . }}
       {{- $digest := tpl (.Values.image.digest | default "" | toString) . }}
       {{- if .Values.global.imageRegistry }}
-      - image: "{{ .Values.global.imageRegistry }}/{{ .Values.image.name }}:{{ $tag }}"
-      {{- else }}
+      {{- $repository = printf "%s/%s" .Values.global.imageRegistry .Values.image.name }}
+      {{- end }}
       {{- if $digest }}
       - image: "{{ $repository }}@{{ $digest }}"
       {{- else }}
       - image: "{{ $repository }}:{{ $tag }}"
-      {{- end }}
       {{- end }}
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         name: {{ template "reloader-fullname" . }}

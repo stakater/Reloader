@@ -243,6 +243,28 @@ tests:
           path: spec.template.spec.containers[0].image
           value: "acr.example.invalid/reloader-enterprise@sha256:4444444444444444444444444444444444444444444444444444444444444444"
 
+  - it: uses the digest when global.imageRegistry is set
+    set:
+      global:
+        imageRegistry: registry.example.com
+      image:
+        digest: "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "registry.example.com/stakater/reloader@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+
+  - it: uses the tag with global.imageRegistry when no digest is set
+    set:
+      global:
+        imageRegistry: registry.example.com
+      image:
+        tag: v9.9.9
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/stakater/reloader:v9.9.9
+
   - it: renders a templated repository and tag through tpl when no digest is set
     set:
       global:
