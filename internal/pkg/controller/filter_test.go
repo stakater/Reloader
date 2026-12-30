@@ -12,59 +12,56 @@ import (
 )
 
 func TestCreateEventPredicate_CreateEvent(t *testing.T) {
-	startTime := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
-
 	tests := []struct {
 		name             string
 		reloadOnCreate   bool
 		syncAfterRestart bool
-		// createdAfterStart controls the resource's creation timestamp relative
-		// to the controller start time: true => created after start (a genuine
-		// post-startup create), false => created before start (initial-sync replay).
-		createdAfterStart bool
-		expectedResult    bool
+		// inInitialList is true for the replay of resources that already existed
+		// when the informer started, false for a genuine create.
+		inInitialList  bool
+		expectedResult bool
 	}{
 		{
 			// Regression: a genuine create after startup must be honored even
 			// when it is the very first event the controller sees (no prior
 			// reconcile). This is the reloadOnCreate e2e scenario.
-			name:              "reload on create enabled, created after start",
-			reloadOnCreate:    true,
-			syncAfterRestart:  false,
-			createdAfterStart: true,
-			expectedResult:    true,
+			name:             "reload on create enabled, created after the initial list",
+			reloadOnCreate:   true,
+			syncAfterRestart: false,
+			inInitialList:    false,
+			expectedResult:   true,
 		},
 		{
 			// Pre-existing resources replayed during initial sync must not
 			// trigger reloads on startup.
-			name:              "reload on create enabled, created before start (initial sync replay)",
-			reloadOnCreate:    true,
-			syncAfterRestart:  false,
-			createdAfterStart: false,
-			expectedResult:    false,
+			name:             "reload on create enabled, in the initial list",
+			reloadOnCreate:   true,
+			syncAfterRestart: false,
+			inInitialList:    true,
+			expectedResult:   false,
 		},
 		{
-			name:              "reload on create disabled",
-			reloadOnCreate:    false,
-			syncAfterRestart:  false,
-			createdAfterStart: true,
-			expectedResult:    false,
+			name:             "reload on create disabled",
+			reloadOnCreate:   false,
+			syncAfterRestart: false,
+			inInitialList:    false,
+			expectedResult:   false,
 		},
 		{
 			// SyncAfterRestart processes every create, including initial-sync
 			// replays of pre-existing resources.
-			name:              "sync after restart honors pre-existing create",
-			reloadOnCreate:    true,
-			syncAfterRestart:  true,
-			createdAfterStart: false,
-			expectedResult:    true,
+			name:             "sync after restart honors pre-existing create",
+			reloadOnCreate:   true,
+			syncAfterRestart: true,
+			inInitialList:    true,
+			expectedResult:   true,
 		},
 		{
-			name:              "sync after restart but reload on create disabled",
-			reloadOnCreate:    false,
-			syncAfterRestart:  true,
-			createdAfterStart: true,
-			expectedResult:    false,
+			name:             "sync after restart but reload on create disabled",
+			reloadOnCreate:   false,
+			syncAfterRestart: true,
+			inInitialList:    false,
+			expectedResult:   false,
 		},
 	}
 
@@ -76,22 +73,19 @@ func TestCreateEventPredicate_CreateEvent(t *testing.T) {
 					SyncAfterRestart: tt.syncAfterRestart,
 				}
 
-				pred := createEventPredicate(cfg, startTime)
+				pred := createEventPredicate(cfg)
 
-				creationTime := startTime.Add(-time.Hour)
-				if tt.createdAfterStart {
-					creationTime = startTime.Add(time.Hour)
-				}
-
+				// Created after this process started, as on a standby replica that
+				// becomes the leader later: the timestamp must not matter.
 				cm := &corev1.ConfigMap{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:              "test",
 						Namespace:         "default",
-						CreationTimestamp: metav1.NewTime(creationTime),
+						CreationTimestamp: metav1.NewTime(time.Now().Add(time.Hour)),
 					},
 				}
 
-				e := event.CreateEvent{Object: cm}
+				e := event.CreateEvent{Object: cm, IsInInitialList: tt.inInitialList}
 				result := pred.Create(e)
 
 				if result != tt.expectedResult {
@@ -105,7 +99,7 @@ func TestCreateEventPredicate_CreateEvent(t *testing.T) {
 func TestCreateEventPredicate_UpdateEvent(t *testing.T) {
 	cfg := &config.Config{}
 
-	pred := createEventPredicate(cfg, time.Now())
+	pred := createEventPredicate(cfg)
 
 	cm := &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
@@ -144,7 +138,7 @@ func TestCreateEventPredicate_DeleteEvent(t *testing.T) {
 					ReloadOnDelete: tt.reloadOnDelete,
 				}
 
-				pred := createEventPredicate(cfg, time.Now())
+				pred := createEventPredicate(cfg)
 
 				cm := &corev1.ConfigMap{
 					ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
@@ -164,7 +158,7 @@ func TestCreateEventPredicate_DeleteEvent(t *testing.T) {
 func TestCreateEventPredicate_GenericEvent(t *testing.T) {
 	cfg := &config.Config{}
 
-	pred := createEventPredicate(cfg, time.Now())
+	pred := createEventPredicate(cfg)
 
 	cm := &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
@@ -186,7 +180,7 @@ func TestBuildEventFilter(t *testing.T) {
 
 	resourcePred := &alwaysTruePredicate{}
 
-	filter := BuildEventFilter(resourcePred, cfg, time.Now())
+	filter := BuildEventFilter(resourcePred, cfg)
 
 	if filter == nil {
 		t.Fatal("BuildEventFilter() should return a non-nil predicate")

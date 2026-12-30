@@ -213,12 +213,7 @@ func (r *ResourceReconciler[T]) SetupWithManager(mgr ctrl.Manager, forObject T) 
 	if r.BuildFilter != nil {
 		filter = r.BuildFilter(r.Config, r.ReloadService.Hasher())
 	} else {
-		// time.Now() lets the create predicate ignore initial-sync replays of
-		// pre-existing resources (older creation timestamps) while honoring later creates.
-		filter = BuildEventFilter(
-			r.CreatePredicates(r.Config, r.ReloadService.Hasher()),
-			r.Config, time.Now(),
-		)
+		filter = BuildEventFilter(r.CreatePredicates(r.Config, r.ReloadService.Hasher()), r.Config)
 	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(forObject).

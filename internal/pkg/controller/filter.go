@@ -1,8 +1,6 @@
 package controller
 
 import (
-	"time"
-
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
@@ -11,21 +9,17 @@ import (
 )
 
 // BuildEventFilter combines a resource-specific predicate with common filters.
-//
-// startTime is the moment the controller began watching; it is used to tell
-// genuine post-startup creates apart from the initial-sync replay of
-// pre-existing resources (which the informer delivers as create events).
-func BuildEventFilter(resourcePredicate predicate.Predicate, cfg *config.Config, startTime time.Time) predicate.Predicate {
+func BuildEventFilter(resourcePredicate predicate.Predicate, cfg *config.Config) predicate.Predicate {
 	return predicate.And(
 		resourcePredicate,
 		reload.NamespaceFilterPredicate(cfg),
 		reload.LabelSelectorPredicate(cfg),
 		reload.IgnoreAnnotationPredicate(cfg),
-		createEventPredicate(cfg, startTime),
+		createEventPredicate(cfg),
 	)
 }
 
-func createEventPredicate(cfg *config.Config, startTime time.Time) predicate.Predicate {
+func createEventPredicate(cfg *config.Config) predicate.Predicate {
 	return predicate.Funcs{
 		CreateFunc: func(e event.CreateEvent) bool {
 			if !cfg.ReloadOnCreate {
@@ -36,12 +30,11 @@ func createEventPredicate(cfg *config.Config, startTime time.Time) predicate.Pre
 			if cfg.SyncAfterRestart {
 				return true
 			}
-			// Otherwise only honor resources created after the controller
-			// started. Resources replayed during the initial cache sync carry
-			// an older creation timestamp and must not trigger reloads on
-			// startup, but a genuine create that arrives afterwards must be
-			// honored even if it is the very first event this controller sees.
-			return e.Object.GetCreationTimestamp().After(startTime)
+			// Otherwise skip the initial list, which the informer delivers as
+			// create events for resources that already existed. With leader
+			// election it arrives when this replica becomes the leader, which
+			// can be long after the process started.
+			return !e.IsInInitialList
 		},
 		UpdateFunc: func(e event.UpdateEvent) bool {
 			return true
