@@ -4,9 +4,11 @@ import (
 	"context"
 
 	"k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/stakater/Reloader/internal/pkg/reload"
 	"github.com/stakater/Reloader/internal/pkg/workload"
@@ -112,7 +114,8 @@ func retryWithReload(
 			var applyErr error
 			updated, applyErr = reloadService.ApplyReload(ctx, wl, resourceName, resourceType, namespace, hash, autoReload)
 			if applyErr != nil {
-				return applyErr
+				// The workload has nowhere to put the reload marker, so a later try fails too.
+				return reconcile.TerminalError(applyErr)
 			}
 
 			if !updated {
@@ -208,12 +211,24 @@ func updateWithSpecialStrategy(
 		autoReload,
 	)
 	if err != nil {
-		return false, err
+		return false, reconcile.TerminalError(err)
 	}
 
 	if !updated {
 		return false, nil
 	}
 
-	return wl.PerformSpecialUpdate(ctx, c)
+	updated, err = wl.PerformSpecialUpdate(ctx, c)
+	if err != nil && mayHaveSucceeded(err) {
+		// The new Job may be running already, and a retry could start it again.
+		err = reconcile.TerminalError(err)
+	}
+	return updated, err
+}
+
+// mayHaveSucceeded reports whether the API server can have carried out the request despite the
+// error: it timed out, or the answer did not come from the API server.
+func mayHaveSucceeded(err error) bool {
+	return errors.IsTimeout(err) || errors.IsServerTimeout(err) ||
+		errors.IsUnexpectedServerError(err) || errors.ReasonForError(err) == metav1.StatusReasonUnknown
 }

@@ -123,7 +123,7 @@ func (r *ResourceReconciler[T]) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 
 	result, err := r.reloadHandler().Process(
-		ctx, change.GetNamespace(), change.GetName(), r.ResourceType,
+		ctx, req.NamespacedName, change.GetNamespace(), change.GetName(), r.ResourceType,
 		func(workloads []workload.Workload) []reload.ReloadDecision {
 			return r.ReloadService.Process(change, workloads)
 		}, log,
@@ -148,6 +148,7 @@ func (r *ResourceReconciler[T]) handleNotFound(
 	startTime time.Time,
 ) (ctrl.Result, error) {
 	if r.SkipOnNotFound {
+		r.reloadHandler().forget(req.NamespacedName)
 		r.Collectors.RecordSkipped("not_found")
 		r.Collectors.RecordReconcile("success", time.Since(startTime))
 		return ctrl.Result{}, nil
@@ -158,6 +159,7 @@ func (r *ResourceReconciler[T]) handleNotFound(
 		r.recordReconcile(startTime, err)
 		return result, err
 	}
+	r.reloadHandler().forget(req.NamespacedName)
 	r.Collectors.RecordSkipped("not_found")
 	r.Collectors.RecordReconcile("success", time.Since(startTime))
 	return ctrl.Result{}, nil
@@ -176,7 +178,7 @@ func (r *ResourceReconciler[T]) handleDelete(
 	resource.SetNamespace(req.Namespace)
 
 	return r.reloadHandler().Process(
-		ctx, req.Namespace, req.Name, r.ResourceType,
+		ctx, req.NamespacedName, req.Namespace, req.Name, r.ResourceType,
 		func(workloads []workload.Workload) []reload.ReloadDecision {
 			return r.ReloadService.Process(r.CreateChange(resource, reload.EventTypeDelete), workloads)
 		}, log,
