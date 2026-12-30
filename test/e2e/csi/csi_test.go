@@ -216,10 +216,10 @@ var _ = Describe("CSI SecretProviderClass Tests", Label("csi"), Serial, func() {
 			err = adapter.WaitReady(ctx, testNamespace, deploymentName, utils.WorkloadReadyTimeout)
 			Expect(err).NotTo(HaveOccurred())
 
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
+			control := utils.NewControlDeployment(ctx, kubeClient, testNamespace, utils.RandName("control"),
+				utils.WithConfigMapEnvFrom(configMapName), utils.WithAnnotations(utils.BuildAutoTrueAnnotation()),
+			)
+			target := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName)
 
 			By("Updating the ConfigMap (should NOT trigger reload)")
 			err = utils.UpdateConfigMap(
@@ -227,13 +227,7 @@ var _ = Describe("CSI SecretProviderClass Tests", Label("csi"), Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment was NOT reloaded for ConfigMap change")
-			time.Sleep(utils.NegativeTestWait)
-			reloaded, err := adapter.WaitReloadedFrom(
-				ctx, testNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout,
-			)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeFalse(), "SPC auto annotation should not trigger reload for ConfigMap changes")
+			utils.ExpectNotReloaded(ctx, target, control)
 
 			By("Finding the SPCPS")
 			spcpsName, err := utils.FindSPCPSForDeployment(
@@ -246,7 +240,7 @@ var _ = Describe("CSI SecretProviderClass Tests", Label("csi"), Serial, func() {
 
 			// Capture the baseline before the trigger to avoid racing Reloader's own reaction
 			// to the SPCPS update below.
-			priorReload, err = adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
+			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Updating the Vault secret (should trigger reload)")
@@ -259,7 +253,7 @@ var _ = Describe("CSI SecretProviderClass Tests", Label("csi"), Serial, func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Verifying Deployment WAS reloaded for Vault secret change")
-			reloaded, err = adapter.WaitReloadedFrom(
+			reloaded, err := adapter.WaitReloadedFrom(
 				ctx, testNamespace, deploymentName,
 				utils.AnnotationLastReloadedFrom, priorReload, utils.ReloadTimeout,
 			)

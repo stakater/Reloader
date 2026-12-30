@@ -86,26 +86,27 @@ var _ = Describe("Pause Period Tests", func() {
 			err = adapter.WaitReady(ctx, testNamespace, deploymentName, utils.WorkloadReadyTimeout)
 			Expect(err).NotTo(HaveOccurred())
 
+			target := utils.MustReloadProbe(ctx, adapter, testNamespace, deploymentName)
+
 			By("Updating the ConfigMap data")
-			// Capture the reload-annotation baseline before the trigger to avoid the
-			// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-			priorReload, err := adapter.GetPodTemplateAnnotation(ctx, testNamespace, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
 			err = utils.UpdateConfigMap(ctx, kubeClient, testNamespace, configMapName, map[string]string{"key": "updated"})
 			Expect(err).NotTo(HaveOccurred())
 
+			// The reload is the positive control: Reloader has handled this Deployment,
+			// so a missing paused-at annotation now means it was not paused.
 			By("Waiting for Deployment to be reloaded")
-			reloaded, err := adapter.WaitReloadedFrom(ctx, testNamespace, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload, utils.ReloadTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeTrue(), "Deployment should have been reloaded")
+			utils.ExpectReloaded(ctx, target)
 
-			By("Verifying Deployment does NOT have paused-at annotation")
-			time.Sleep(utils.NegativeTestWait)
-			paused, err := adapter.WaitPaused(ctx, testNamespace, deploymentName,
-				utils.AnnotationDeploymentPausedAt, utils.ShortTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(paused).To(BeFalse(), "Deployment should NOT have paused-at annotation without pause-period")
+			By("Verifying Deployment does NOT get the paused-at annotation")
+			Consistently(func() (map[string]string, error) {
+				d, err := utils.GetDeployment(ctx, kubeClient, testNamespace, deploymentName)
+				if err != nil {
+					return nil, err
+				}
+				return d.Annotations, nil
+			}).WithContext(ctx).WithTimeout(utils.NegativeWindow).WithPolling(250*time.Millisecond).
+				ShouldNot(HaveKey(utils.AnnotationDeploymentPausedAt),
+					"Deployment should NOT be paused without pause-period")
 		})
 
 		// FUTURE: Reloader currently only reads pause-period from deployment metadata, not pod template.

@@ -2,7 +2,6 @@ package flags
 
 import (
 	"fmt"
-	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -98,19 +97,14 @@ var _ = Describe("Watch Namespaces (scoped mode) Flag Tests", Serial, func() {
 		Expect(adapter.WaitReady(ctx, unwatchedNS, deploymentName, utils.WorkloadReadyTimeout)).To(Succeed())
 
 		By("Updating the ConfigMap in the unwatched namespace")
-		// Capture the reload-annotation baseline before the trigger to avoid the
-		// TOCTOU race where Reloader reloads before WaitReloaded records its baseline.
-		priorReload, err := adapter.GetPodTemplateAnnotation(ctx, unwatchedNS, deploymentName, utils.AnnotationLastReloadedFrom)
-		Expect(err).NotTo(HaveOccurred())
+		control, triggerControl := utils.NewControlPair(ctx, kubeClient, watchedNS, utils.ControlConfigMap, nil)
+		target := utils.MustReloadProbe(ctx, adapter, unwatchedNS, deploymentName)
 		err = utils.UpdateConfigMap(ctx, kubeClient, unwatchedNS, configMapName, map[string]string{"key": "updated"})
 		Expect(err).NotTo(HaveOccurred())
 
 		By("Verifying Deployment was NOT reloaded (namespace not in --namespaces)")
-		time.Sleep(utils.NegativeTestWait)
-		reloaded, err := adapter.WaitReloadedFrom(ctx, unwatchedNS, deploymentName,
-			utils.AnnotationLastReloadedFrom, priorReload, utils.ShortTimeout)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(reloaded).To(BeFalse(), "Deployment in an unwatched namespace should NOT reload")
+		triggerControl()
+		utils.ExpectNotReloaded(ctx, target, control)
 	})
 })
 
@@ -175,12 +169,10 @@ var _ = Describe("Watch Multiple Namespaces (scoped mode) Flag Tests", Serial, f
 			Expect(adapter.WaitReady(ctx, ns, deploymentName, utils.WorkloadReadyTimeout)).To(Succeed())
 		}
 
-		// Capture reload baselines before triggering, then update every ConfigMap.
-		priorReload := map[string]string{}
+		// Record reload fingerprints before triggering, then update every ConfigMap.
+		probes := map[string]*utils.ReloadProbe{}
 		for _, ns := range allNS {
-			pv, err := adapter.GetPodTemplateAnnotation(ctx, ns, deploymentName, utils.AnnotationLastReloadedFrom)
-			Expect(err).NotTo(HaveOccurred())
-			priorReload[ns] = pv
+			probes[ns] = utils.MustReloadProbe(ctx, adapter, ns, deploymentName)
 		}
 		for _, ns := range allNS {
 			By("Updating the ConfigMap in " + ns)
@@ -188,18 +180,8 @@ var _ = Describe("Watch Multiple Namespaces (scoped mode) Flag Tests", Serial, f
 				map[string]string{"key": "updated"})).To(Succeed())
 		}
 
-		By("Verifying workloads in BOTH watched namespaces reloaded")
-		for _, ns := range []string{watchedA, watchedB} {
-			reloaded, err := adapter.WaitReloadedFrom(ctx, ns, deploymentName,
-				utils.AnnotationLastReloadedFrom, priorReload[ns], utils.ReloadTimeout)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(reloaded).To(BeTrue(), "Deployment in watched namespace %s should reload", ns)
-		}
-
-		By("Verifying the workload in the unwatched namespace did NOT reload")
-		reloaded, err := adapter.WaitReloadedFrom(ctx, unwatchedNS, deploymentName,
-			utils.AnnotationLastReloadedFrom, priorReload[unwatchedNS], utils.ShortTimeout)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(reloaded).To(BeFalse(), "Deployment in unwatched namespace %s should NOT reload", unwatchedNS)
+		By("Verifying workloads in BOTH watched namespaces reloaded, and not the unwatched one")
+		utils.ExpectReloaded(ctx, probes[watchedA])
+		utils.ExpectNotReloaded(ctx, probes[unwatchedNS], probes[watchedB])
 	})
 })

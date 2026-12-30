@@ -98,6 +98,11 @@ type WorkloadAdapter interface {
 	// GetPodTemplateAnnotation returns the value of a pod template annotation.
 	// This is useful for tests that need to compare annotation values before/after updates.
 	GetPodTemplateAnnotation(ctx context.Context, namespace, name, annotationKey string) (string, error)
+
+	// Fingerprint returns a value that changes whenever Reloader reloads the workload, under
+	// any reload strategy (annotation, env var, created Job, recreated Job, restartAt).
+	// Use it through NewReloadProbe and ExpectNotReloaded.
+	Fingerprint(ctx context.Context, namespace, name string) (string, error)
 }
 
 // Pausable is implemented by workloads that support pause/unpause.
