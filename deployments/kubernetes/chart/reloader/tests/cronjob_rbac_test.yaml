@@ -167,3 +167,77 @@ tests:
               - cronjobs/finalizers
             verbs:
               - update
+
+  # Reloader reloads a CronJob by creating a Job from it, so ignoring Jobs must not take away
+  # create on jobs while CronJobs are still reloaded.
+  - it: grants only create on jobs in the ClusterRole when only Jobs are ignored
+    template: clusterrole.yaml
+    set:
+      reloader:
+        watchGlobally: true
+        ignoreCronJobs: false
+        ignoreJobs: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups:
+              - "batch"
+            resources:
+              - jobs
+            verbs:
+              - create
+
+  - it: grants only create on jobs in the namespaced Role when only Jobs are ignored
+    template: role.yaml
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-reloader-role
+    set:
+      reloader:
+        watchGlobally: false
+        ignoreCronJobs: false
+        ignoreJobs: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups:
+              - "batch"
+            resources:
+              - jobs
+            verbs:
+              - create
+
+  - it: grants nothing on jobs in the ClusterRole when CronJobs and Jobs are ignored
+    template: clusterrole.yaml
+    set:
+      reloader:
+        watchGlobally: true
+        ignoreCronJobs: true
+        ignoreJobs: true
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            resources:
+              - jobs
+          any: true
+
+  - it: grants nothing on jobs in the namespaced Role when CronJobs and Jobs are ignored
+    template: role.yaml
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-reloader-role
+    set:
+      reloader:
+        watchGlobally: false
+        ignoreCronJobs: true
+        ignoreJobs: true
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            resources:
+              - jobs
+          any: true
