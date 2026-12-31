@@ -303,7 +303,7 @@ the rule set is defined once. Expects the root context ($) as its argument.
     verbs:
       - update
 {{- end }}
-{{- if .Values.reloader.ignoreJobs }}{{- else }}
+{{- if not .Values.reloader.ignoreJobs }}
   - apiGroups:
       - "batch"
     resources:
@@ -314,6 +314,14 @@ the rule set is defined once. Expects the root context ($) as its argument.
       - list
       - get
       - watch
+{{- else if not .Values.reloader.ignoreCronJobs }}
+{{- /* A CronJob is reloaded by creating a Job from it, so that needs create even with Jobs ignored. */}}
+  - apiGroups:
+      - "batch"
+    resources:
+      - jobs
+    verbs:
+      - create
 {{- end }}
 {{- if .Values.reloader.enableCSIIntegration }}
   - apiGroups:

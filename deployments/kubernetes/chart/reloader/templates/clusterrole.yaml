@@ -100,7 +100,7 @@ rules:
     verbs:
       - update
 {{- end }}
-{{- if .Values.reloader.ignoreJobs }}{{- else }}
+{{- if not .Values.reloader.ignoreJobs }}
   - apiGroups:
       - "batch"
     resources:
@@ -111,6 +111,14 @@ rules:
       - list
       - get
       - watch
+{{- else if not .Values.reloader.ignoreCronJobs }}
+{{- /* A CronJob is reloaded by creating a Job from it, so that needs create even with Jobs ignored. */}}
+  - apiGroups:
+      - "batch"
+    resources:
+      - jobs
+    verbs:
+      - create
 {{- end}}
 {{- if .Values.reloader.enableCSIIntegration }}
   - apiGroups:
