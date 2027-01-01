@@ -404,6 +404,43 @@ func TestMatcher_AutoDoesNotIgnoreExplicit(t *testing.T) {
 	t.Log("✓ Explicit reload annotation works even when auto is enabled")
 }
 
+// v1 parses the auto annotations with strconv.ParseBool, and with auto-reload-all any
+// other value opts out.
+func TestMatcher_AutoAnnotationValues(t *testing.T) {
+	autoAnnotations := map[string]ResourceType{
+		"reloader.stakater.com/auto":                     ResourceTypeConfigMap,
+		"configmap.reloader.stakater.com/auto":           ResourceTypeConfigMap,
+		"secret.reloader.stakater.com/auto":              ResourceTypeSecret,
+		"secretproviderclass.reloader.stakater.com/auto": ResourceTypeSecretProviderClass,
+	}
+	values := map[string]bool{
+		"true": true, "True": true, "TRUE": true, "1": true, "t": true,
+		"false": false, "False": false, "FALSE": false, "0": false, "f": false, "no": false,
+	}
+
+	for _, autoReloadAll := range []bool{false, true} {
+		cfg := config.NewDefault()
+		cfg.AutoReloadAll = autoReloadAll
+		m := NewMatcher(cfg)
+
+		// An empty value counts as not set, so auto-reload-all decides.
+		values[""] = autoReloadAll
+
+		for annotation, resourceType := range autoAnnotations {
+			for value, want := range values {
+				got := m.ShouldReload(MatchInput{
+					ResourceName:        "my-resource",
+					ResourceType:        resourceType,
+					WorkloadAnnotations: map[string]string{annotation: value},
+				})
+				if got.ShouldReload != want {
+					t.Errorf("%s: %q with auto-reload-all=%t: ShouldReload = %t, want %t", annotation, value, autoReloadAll, got.ShouldReload, want)
+				}
+			}
+		}
+	}
+}
+
 func TestMatcherSecretProviderClassExplicit(t *testing.T) {
 	cfg := config.NewDefault()
 	m := NewMatcher(cfg)
