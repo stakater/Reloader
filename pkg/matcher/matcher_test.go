@@ -414,14 +414,17 @@ func TestMatcher_AutoAnnotationValues(t *testing.T) {
 		"secretproviderclass.reloader.stakater.com/auto": ResourceTypeSecretProviderClass,
 	}
 	values := map[string]bool{
-		"true": true, "True": true, "TRUE": true, "1": true,
-		"false": false, "False": false, "FALSE": false, "0": false, "no": false,
+		"true": true, "True": true, "TRUE": true, "1": true, "t": true,
+		"false": false, "False": false, "FALSE": false, "0": false, "f": false, "no": false,
 	}
 
 	for _, autoReloadAll := range []bool{false, true} {
 		cfg := config.NewDefault()
 		cfg.AutoReloadAll = autoReloadAll
 		m := NewMatcher(cfg)
+
+		// An empty value counts as not set, so auto-reload-all decides.
+		values[""] = autoReloadAll
 
 		for annotation, resourceType := range autoAnnotations {
 			for value, want := range values {
