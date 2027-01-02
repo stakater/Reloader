@@ -15,7 +15,7 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         with:
           fetch-depth: 0
 
@@ -35,10 +35,9 @@ jobs:
               --generate-notes
 
       - name: Notify Slack
-        uses: 8398a7/action-slack@77eaa4f1c608a7d68b38af4e3f739dcd8cba273e # v3
+        uses: stakater/actions/slack-notify@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
         if: always()
         with:
+          webhook-url: ${{ secrets.STAKATER_DELIVERY_SLACK_WEBHOOK }}
           status: ${{ job.status }}
           fields: repo,author,action,eventName,ref,workflow
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.STAKATER_DELIVERY_SLACK_WEBHOOK }}

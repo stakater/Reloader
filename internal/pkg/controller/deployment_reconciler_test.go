@@ -26,16 +26,44 @@ import (
 func TestDeploymentReconciler_UnpausesOnUnusablePausePeriod(t *testing.T) {
 	cfg := config.NewDefault()
 
-	for _, pausePeriod := range []string{"0s", "-5m", "invalid"} {
-		t.Run(pausePeriod, func(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		annotations map[string]string
+	}{
+		{
+			name: "0s",
+			annotations: map[string]string{
+				cfg.Annotations.PausePeriod: "0s",
+				cfg.Annotations.PausedAt:    time.Now().UTC().Format(time.RFC3339),
+			},
+		},
+		{
+			name: "-5m",
+			annotations: map[string]string{
+				cfg.Annotations.PausePeriod: "-5m",
+				cfg.Annotations.PausedAt:    time.Now().UTC().Format(time.RFC3339),
+			},
+		},
+		{
+			name: "invalid",
+			annotations: map[string]string{
+				cfg.Annotations.PausePeriod: "invalid",
+				cfg.Annotations.PausedAt:    time.Now().UTC().Format(time.RFC3339),
+			},
+		},
+		{
+			name: "removed",
+			annotations: map[string]string{
+				cfg.Annotations.PausedAt: time.Now().UTC().Format(time.RFC3339),
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-deploy",
-					Namespace: "test-ns",
-					Annotations: map[string]string{
-						cfg.Annotations.PausePeriod: pausePeriod,
-						cfg.Annotations.PausedAt:    time.Now().UTC().Format(time.RFC3339),
-					},
+					Name:        "test-deploy",
+					Namespace:   "test-ns",
+					Annotations: tc.annotations,
 				},
 				Spec: appsv1.DeploymentSpec{Paused: true},
 			}

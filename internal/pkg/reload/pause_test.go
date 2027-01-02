@@ -360,6 +360,18 @@ func TestPauseHandler_IsPausedByReloader(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "paused by reloader with pause-period removed",
+			deploy: &appsv1.Deployment{
+				ObjectMeta: metav1.ObjectMeta{
+					Annotations: map[string]string{
+						cfg.Annotations.PausedAt: time.Now().UTC().Format(time.RFC3339),
+					},
+				},
+				Spec: appsv1.DeploymentSpec{Paused: true},
+			},
+			want: true,
+		},
+		{
 			name: "paused but not by reloader (no paused-at)",
 			deploy: &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{

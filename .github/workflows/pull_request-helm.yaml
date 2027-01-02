@@ -30,23 +30,27 @@ jobs:
     steps:
 
     - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         ref: ${{github.event.pull_request.head.sha}}
         fetch-depth: 0
 
     # Setting up helm binary
     - name: Set up Helm
-      uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+      uses: stakater/actions/setup-helm@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         version: v3.20.2
 
+    - name: Install helm-unittest
+      uses: stakater/actions/setup-helm-unittest@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
+
+    # Same steps the previous helm-unittest action ran: fetch chart dependencies, then test.
     - name: Helm chart unit tests
-      uses: d3adb5/helm-unittest-action@850bc76597579183998069830d5fa8c3ef0ea34a # v2
-      with:
-        charts: deployments/kubernetes/chart/reloader
-        helm-version: v3.20.2
-        github-token: ${{ secrets.GITHUB_TOKEN }}
+      env:
+        CHART: deployments/kubernetes/chart/reloader
+      run: |
+        helm dependency update "$CHART" >/dev/null
+        helm unittest --color "$CHART"
 
   helm-version-validation:
     needs: helm-chart-validation
@@ -61,7 +65,7 @@ jobs:
     steps:
 
     - name: Check out code
-      uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      uses: stakater/actions/checkout@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
         ref: ${{github.event.pull_request.head.sha}}
         fetch-depth: 0
@@ -76,15 +80,19 @@ jobs:
         current_chart_version=$(helm search repo stakater/reloader --devel | tail -n 1 | awk '{print $2}')
         echo "CURRENT_CHART_VERSION=$(echo ${current_chart_version})" >> $GITHUB_OUTPUT
 
-    - name: Get Updated Chart version from Chart.yaml
-      uses: mikefarah/yq@751d8ad57b84f1794661bc70c0afb92a22ad7b3c # v4.53.2
-      id: new_chart_version
+    - name: Set up yq
+      uses: stakater/actions/setup-yq@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       with:
-        cmd: yq e '.version' deployments/kubernetes/chart/reloader/Chart.yaml
+        version: v4.54.3
+
+    - name: Get Updated Chart version from Chart.yaml
+      id: new_chart_version
+      run: |
+        echo "result=$(yq e '.version' deployments/kubernetes/chart/reloader/Chart.yaml)" >> "$GITHUB_OUTPUT"
 
     # --devel above includes prereleases so beta bumps are still gated.
     - name: Check Version
-      uses: aleoyakas/check-semver-increased-action@415c9c60054c2442c03478b6dd96a195deac6695 # v1
+      uses: stakater/actions/check-semver-increased@1e3052583b9ecd99901fe4b8281a1ac8a6adff5b # v0.3.0
       id: check-version
       with:
         current-version: ${{ steps.new_chart_version.outputs.result }}

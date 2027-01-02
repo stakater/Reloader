@@ -7,6 +7,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -80,14 +81,18 @@ func (w *JobWorkload) PerformSpecialUpdate(ctx context.Context, c client.Client)
 	newJob.CreationTimestamp = metav1.Time{}
 	newJob.Status = batchv1.JobStatus{}
 
-	// Remove problematic labels that are auto-generated
-	delete(newJob.Spec.Template.Labels, "controller-uid")
-	delete(newJob.Spec.Template.Labels, batchv1.ControllerUidLabel)
-	delete(newJob.Spec.Template.Labels, batchv1.JobNameLabel)
-	delete(newJob.Spec.Template.Labels, "job-name")
+	// With manualSelector the API server generates neither the selector nor the
+	// labels, and rejects a Job without a selector, so keep the user's own.
+	if !ptr.Deref(newJob.Spec.ManualSelector, false) {
+		// Remove problematic labels that are auto-generated
+		delete(newJob.Spec.Template.Labels, "controller-uid")
+		delete(newJob.Spec.Template.Labels, batchv1.ControllerUidLabel)
+		delete(newJob.Spec.Template.Labels, batchv1.JobNameLabel)
+		delete(newJob.Spec.Template.Labels, "job-name")
 
-	// Remove the selector to allow it to be auto-generated
-	newJob.Spec.Selector = nil
+		// Remove the selector to allow it to be auto-generated
+		newJob.Spec.Selector = nil
+	}
 
 	// Create the new job with same spec
 	if err := c.Create(ctx, newJob, client.FieldOwner(FieldManager)); err != nil {
