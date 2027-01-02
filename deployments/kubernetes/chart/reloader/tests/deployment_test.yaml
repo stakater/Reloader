@@ -294,3 +294,21 @@ tests:
       - equal:
           path: spec.strategy.rollingUpdate.maxUnavailable
           value: 1
+
+  - it: turns OpenShift auto-detection off by default, also when no other argument is set
+    set:
+      reloader:
+        logLevel: ""
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --is-openshift=false
+
+  - it: keeps OpenShift auto-detection when isOpenshift is true
+    set:
+      reloader:
+        isOpenshift: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --is-openshift=false
