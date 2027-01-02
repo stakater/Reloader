@@ -193,14 +193,54 @@ func TestAlerter_Send(t *testing.T) {
 		{
 			name:        "teams",
 			contentType: "application/json",
-			newAlert:    func(url string) Alerter { return NewTeamsAlerter(url, "", "") },
+			newAlert:    func(url string) Alerter { return NewTeamsAlerter(url, "", "Test Cluster") },
 			validate: func(t *testing.T, body []byte) {
-				var msg teamsMessage
+				var msg struct {
+					Type        string `json:"type"`
+					Attachments []struct {
+						ContentType string `json:"contentType"`
+						Content     struct {
+							Schema  string `json:"$schema"`
+							Type    string `json:"type"`
+							Version string `json:"version"`
+							Body    []struct {
+								Type  string `json:"type"`
+								Text  string `json:"text"`
+								Facts []struct {
+									Title string `json:"title"`
+									Value string `json:"value"`
+								} `json:"facts"`
+							} `json:"body"`
+						} `json:"content"`
+					} `json:"attachments"`
+				}
 				if err := json.Unmarshal(body, &msg); err != nil {
 					t.Fatalf("Failed to unmarshal: %v", err)
 				}
-				if msg.Type != "MessageCard" {
-					t.Errorf("@type = %s, want MessageCard", msg.Type)
+				if msg.Type != "message" || len(msg.Attachments) != 1 {
+					t.Fatalf("expected a message with one attachment, got %s", body)
+				}
+				attachment := msg.Attachments[0]
+				card := attachment.Content
+				if attachment.ContentType != "application/vnd.microsoft.card.adaptive" ||
+					card.Type != "AdaptiveCard" || card.Schema != "http://adaptivecards.io/schemas/adaptive-card.json" ||
+					card.Version != "1.2" {
+					t.Fatalf("expected an Adaptive Card attachment, got %s", body)
+				}
+				if len(card.Body) != 3 || card.Body[0].Type != "TextBlock" ||
+					card.Body[0].Text != "Reloader triggered reload" || card.Body[1].Type != "TextBlock" ||
+					card.Body[1].Text != "Test Cluster" || card.Body[2].Type != "FactSet" {
+					t.Fatalf("expected card title, additional info, and event facts, got %s", body)
+				}
+				facts := card.Body[2].Facts
+				if len(facts) != 3 || facts[0].Title != "Workload" || facts[0].Value != "default/nginx (Deployment)" ||
+					facts[1].Title != "Resource" || facts[1].Value != "default/nginx-config (ConfigMap)" ||
+					facts[2].Title != "Time" {
+					t.Errorf("unexpected event facts: %+v", facts)
+					return
+				}
+				if _, err := time.Parse("2006-01-02 15:04:05 UTC", facts[2].Value); err != nil {
+					t.Errorf("unexpected event timestamp: %v", err)
 				}
 			},
 		},
